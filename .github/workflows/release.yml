@@ -8,8 +8,42 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    name: "Test (Java ${{ matrix.java }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        java: [ 17, 21 ]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up JDK ${{ matrix.java }} (runtime)
+        if: matrix.java != 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build & Test
+        run: ./gradlew build --no-daemon
+
   release:
-    name: Build & Publish Release
+    name: Build & Publish
+    needs: test
     runs-on: ubuntu-latest
 
     steps:
@@ -27,15 +61,24 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run tests
-        run: ./gradlew test --no-daemon
-
       - name: Build shadow JAR
         run: ./gradlew shadowJar --no-daemon
 
       - name: Extract version from tag
         id: version
         run: echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+
+      - name: Determine release type
+        id: release_type
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          if echo "$VERSION" | grep -qE '(alpha|beta|rc)'; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "modrinth_type=beta" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "modrinth_type=release" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -44,4 +87,29 @@ jobs:
           files: build/libs/FluteMCLink-*.jar
           generate_release_notes: true
           draft: false
-          prerelease: ${{ contains(github.ref, '-beta') || contains(github.ref, '-alpha') || contains(github.ref, '-rc') }}
+          prerelease: ${{ steps.release_type.outputs.prerelease == 'true' }}
+          body: |
+            ## FluteMC Link v${{ steps.version.outputs.version }}
+
+            ### Compatibility
+            | | Supported |
+            |---|---|
+            | **Minecraft** | 1.20 — 1.21.5 |
+            | **Server** | Paper, Purpur, Pufferfish, Folia* |
+            | **Hybrid** | Mohist, Magma, Arclight, Banner |
+            | **Java** | 17, 21 |
+
+            ### Installation
+            1. Drop `FluteMCLink-${{ steps.version.outputs.version }}.jar` into `plugins/`
+            2. Restart the server
+            3. Run `/flutelink setup <url> <server-id> <token>`
+
+            > *Folia: runs but uses BukkitScheduler; full regional scheduler support is planned.
+
+      - name: Publish to Modrinth
+        if: env.MODRINTH_TOKEN != ''
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: |
+          ./gradlew modrinth --no-daemon \
+            -PmodrinthVersionType=${{ steps.release_type.outputs.modrinth_type }}

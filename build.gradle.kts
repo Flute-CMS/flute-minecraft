@@ -110,7 +110,7 @@ modrinth {
     ))
     loaders.set(listOf("paper", "purpur", "folia"))
     changelog.set(modrinthChangelogProp.ifBlank {
-        "See https://github.com/your-org/flute-mc-link/releases for the " +
+        "See https://github.com/Flute-CMS/FluteLink/releases for the " +
                 "full changelog."
     })
     // Don't fail the build if token is missing — publishing is opt-in.
