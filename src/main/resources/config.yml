@@ -1,0 +1,75 @@
+# =========================================================
+# FluteMC Link — configuration
+# =========================================================
+
+# Base URL of the Flute CMS website (no trailing slash).
+# Example: https://example.com
+web-url: ""
+
+# Server token issued by the CMS admin panel (servers.token).
+token: ""
+
+# Internal server id on the CMS side (servers.id). 0 = not configured.
+server-id: 0
+
+# =========================================================
+# Networking
+# =========================================================
+
+sync-interval: 30            # seconds between sync cycles (min 5).
+commands-per-tick: 5         # max queued commands executed per server tick.
+
+http:
+  connect-timeout: 10        # seconds.
+  read-timeout: 15
+  call-timeout: 20
+
+persistent-queue: true       # keep queue.json on disk to survive restarts.
+hmac-enabled: true           # sign request bodies with HMAC-SHA256.
+max-queue-size: 10000        # in-memory ceiling — excess is dropped.
+
+# =========================================================
+# Endpoint paths (migration knob)
+# =========================================================
+#
+# Override these to point the plugin at an existing CMS that uses a
+# different URL layout (AzLink-style, custom backend, …).
+# "{id}" is replaced by the configured server-id at request time.
+#
+api-paths:
+  sync:              "/api/minecraft/servers/{id}/sync"
+  commands-executed: "/api/minecraft/servers/{id}/commands/executed"
+  link:              "/api/minecraft/servers/{id}/link"
+  ban:               "/api/minecraft/servers/{id}/ban"
+  event:             "/api/minecraft/servers/{id}/event"
+
+# Placeholder wrapper recognised in CMS-sent command strings.
+#   curly   — {player}, {uuid}   (default, matches Tebex)
+#   percent — %player%, %uuid%   (matches AzLink / PlaceholderAPI)
+placeholder-style: curly
+
+# =========================================================
+# Integrations (auto-detected; flags below gate attachment)
+# =========================================================
+
+integrations:
+  economy: true              # Vault economy bridge
+  luckperms: true            # LuckPerms group sync
+  skinsrestorer: true        # SkinsRestorer texture capture
+  litebans: true             # LiteBans detection (bridge to /ban endpoint)
+  essentials: true           # EssentialsX mute/jail state
+
+# =========================================================
+# Feature flags
+# =========================================================
+
+metrics-enabled: true        # TPS/RAM/players in sync payload.
+push-chat-events: false      # forward chat via /event (verbose on busy servers).
+push-bans: true              # push local bans via /ban.
+track-playtime: true         # include PLAY_ONE_MINUTE in snapshots.
+
+# =========================================================
+# Misc
+# =========================================================
+
+debug: false                 # verbose logging of every request / response.

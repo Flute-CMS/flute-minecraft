@@ -1,0 +1,72 @@
+# =========================================================
+# FluteMC Link — player-facing messages
+# =========================================================
+#
+# Legacy color codes (`&a`, `&#ff0000`) and Adventure MiniMessage are BOTH
+# accepted. Placeholders listed below are substituted before sending.
+#
+# Any key missing from this file falls back to the default baked into the
+# plugin jar, so partial overrides are safe.
+
+prefix: "&7[&bFluteLink&7]&r "
+
+# Shared
+common:
+  no-permission: "{prefix}&cYou don't have permission to run this."
+  player-only:   "{prefix}&cThis command can only be used by players."
+  unavailable:   "{prefix}&cPlugin is not configured yet — ask an operator."
+
+# /flutelink status + /flutelink help
+help:
+  admin: "{prefix}&7Admin: &f/flutelink <setup|status|sync|queue|reload>"
+  player: "{prefix}&7Player: &f/flutelink link <code>"
+
+status:
+  header:            "{prefix}&b— FluteMCLink status —"
+  configured:        "&7Configured: {value}"
+  web-url:           "&7Web URL: &f{value}"
+  server-id:         "&7Server id: &f{value}"
+  sync-interval:     "&7Sync interval: &f{value}s"
+  hmac:              "&7HMAC: {value}"
+  persistent-queue:  "&7Persistent queue: {value}"
+  economy:           "&7Economy bridge: {value}"
+  luckperms:         "&7LuckPerms bridge: {value}"
+  skinsrestorer:     "&7SkinsRestorer bridge: {value}"
+  litebans:          "&7LiteBans bridge: {value}"
+  essentials:        "&7EssentialsX bridge: {value}"
+  last-sync-ok:      "&7Last sync OK: {value}"
+  last-sync:         "&7Last sync: &f{value}"
+  maintenance:       "&7Maintenance: {value}"
+  queue:             "&7Pending commands: &f{value}"
+
+# /flutelink setup
+setup:
+  usage:         "{prefix}&eUsage: /flutelink setup <url> <server-id> <token>"
+  bad-url:       "{prefix}&cURL must start with http:// or https://"
+  bad-server-id: "{prefix}&cserver-id must be a positive integer."
+  bad-token:     "{prefix}&cToken looks too short — expected at least 16 chars."
+  writing:       "{prefix}&7Config written, verifying connection..."
+  ok:            "{prefix}&a✔ Connection OK — syncing every {interval}s."
+  failed:        "{prefix}&c✘ Probe failed. Check URL, server-id, token and CMS logs."
+
+# /flutelink sync
+sync:
+  forcing:       "{prefix}&7Forcing sync..."
+  in-flight:     "{prefix}&e⋯ sync already in flight, skipped."
+  ok:            "{prefix}&a✔ sync complete."
+  failed:        "{prefix}&c✘ sync failed: {reason}"
+
+# /flutelink queue
+queue:
+  size:          "{prefix}&bPending: &f{count}"
+
+# /flutelink reload
+reload:
+  ok:            "{prefix}&a✔ Reloaded."
+
+# /flutelink link
+link:
+  usage:         "{prefix}&eUsage: /flutelink link <code>"
+  code-too-short: "{prefix}&cLink code looks too short."
+  ok:            "{prefix}&a✔ Linked to &f{website-user}&a."
+  failed:        "{prefix}&c✘ Link failed: &f{reason}"

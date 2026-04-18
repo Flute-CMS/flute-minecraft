@@ -1,0 +1,22 @@
+name: FluteMCLink
+version: ${version}
+main: com.flutemc.link.FluteMCLink
+api-version: '1.20'
+load: POSTWORLD
+author: FluteCMS
+website: https://flute-cms.com
+description: Bridge between Flute CMS and a Minecraft server — player sync, command queue, metrics and shop fulfillment.
+softdepend: [PlaceholderAPI, Vault, LuckPerms]
+commands:
+  flutelink:
+    description: Manage FluteMC Link integration with the CMS.
+    usage: /<command> <setup|status|reload|sync|queue> [args...]
+    aliases: [fmclink, fmcl]
+    permission: flutelink.admin
+permissions:
+  flutelink.admin:
+    description: Full access to /flutelink command.
+    default: op
+  flutelink.link:
+    description: Allow a player to link their in-game account to the CMS.
+    default: true
