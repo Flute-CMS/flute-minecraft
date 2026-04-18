@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  smoke-test:
-    name: "Smoke test (Paper ${{ matrix.mc }} / Java ${{ matrix.java }})"
+  e2e:
+    name: "E2E (Paper ${{ matrix.mc }} / Java ${{ matrix.java }})"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -42,10 +42,69 @@ jobs:
       - name: Build shadow JAR
         run: ./gradlew shadowJar --no-daemon
 
+      # ------------------------------------------------------------------
+      # 1. Start mock CMS (Python HTTP server implementing Flute protocol)
+      # ------------------------------------------------------------------
+      - name: Start mock CMS
+        run: |
+          python3 .github/mock-cms/server.py 8888 &
+          CMS_PID=$!
+          echo "CMS_PID=$CMS_PID" >> "$GITHUB_ENV"
+
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:8888/test/health > /dev/null 2>&1; then
+              echo "Mock CMS is up (pid=$CMS_PID)"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "Mock CMS failed to start"
+          exit 1
+
+      # ------------------------------------------------------------------
+      # 2. Prepare plugin config pointing at mock CMS
+      # ------------------------------------------------------------------
+      - name: Prepare plugin config
+        run: |
+          mkdir -p server-data/plugins/FluteMCLink
+
+          cp build/libs/FluteMCLink-*.jar server-data/plugins/
+
+          cat > server-data/plugins/FluteMCLink/config.yml << 'YAML'
+          web-url: "http://host.docker.internal:8888"
+          token: "test-token-1234567890abcdef"
+          server-id: 1
+          sync-interval: 5
+          commands-per-tick: 10
+          http:
+            connect-timeout: 5
+            read-timeout: 5
+            call-timeout: 10
+          persistent-queue: true
+          hmac-enabled: true
+          max-queue-size: 1000
+          placeholder-style: curly
+          integrations:
+            economy: false
+            luckperms: false
+            skinsrestorer: false
+            litebans: false
+            essentials: false
+          metrics-enabled: true
+          push-chat-events: false
+          push-bans: true
+          track-playtime: true
+          debug: true
+          YAML
+
+      # ------------------------------------------------------------------
+      # 3. Start Paper server in Docker with the plugin pre-configured
+      # ------------------------------------------------------------------
       - name: Start Paper server
         run: |
           docker create \
             --name mc-server \
+            --add-host=host.docker.internal:host-gateway \
             -e EULA=TRUE \
             -e TYPE=PAPER \
             -e VERSION=${{ matrix.mc }} \
@@ -53,73 +112,187 @@ jobs:
             -e SPAWN_PROTECTION=0 \
             -e MEMORY=1G \
             -e JVM_XX_OPTS="-XX:+UseG1GC" \
-            -e ENABLE_COMMAND_BLOCK=false \
-            -e SNOOPER_ENABLED=false \
             -e VIEW_DISTANCE=4 \
             -e MAX_PLAYERS=2 \
+            -e ENABLE_RCON=true \
+            -e RCON_PASSWORD=testpass \
+            -e RCON_PORT=25575 \
+            -p 25565:25565 \
+            -p 25575:25575 \
             itzg/minecraft-server:java${{ matrix.java }}
 
-          docker cp build/libs/. mc-server:/plugins/
+          docker cp server-data/plugins/. mc-server:/data/plugins/
           docker start mc-server
 
+      # ------------------------------------------------------------------
+      # 4. Wait for server to fully start
+      # ------------------------------------------------------------------
       - name: Wait for server to start
         timeout-minutes: 6
         run: |
-          echo "Waiting for Paper ${{ matrix.mc }} to finish starting..."
+          echo "Waiting for Paper ${{ matrix.mc }}..."
           for i in $(seq 1 150); do
             if docker logs mc-server 2>&1 | grep -q "Done ("; then
-              echo "Server started successfully!"
+              echo "Server started!"
+              sleep 5
               exit 0
             fi
             if ! docker ps -q -f name=mc-server | grep -q .; then
-              echo "Container stopped unexpectedly"
+              echo "Container died"
               docker logs mc-server 2>&1
               exit 1
             fi
             sleep 3
           done
-          echo "Timeout waiting for server to start"
+          echo "Timeout"
           docker logs mc-server 2>&1
           exit 1
 
+      # ------------------------------------------------------------------
+      # 5. Smoke check: plugin loaded without class errors
+      # ------------------------------------------------------------------
       - name: Check plugin loaded
         run: |
           LOGS=$(docker logs mc-server 2>&1)
-          echo "=== Server logs (last 100 lines) ==="
-          echo "$LOGS" | tail -100
-          echo "====================================="
 
-          ERRORS=0
+          if echo "$LOGS" | grep -qi "ClassNotFoundException.*flutemc\|NoClassDefFoundError.*flutemc\|Could not load plugin.*FluteMCLink"; then
+            echo "FAIL: class loading errors"
+            echo "$LOGS" | tail -60
+            exit 1
+          fi
 
           if echo "$LOGS" | grep -q "\[FluteMCLink\]"; then
             echo "OK: plugin loaded"
           else
-            echo "FAIL: plugin did not load — [FluteMCLink] not found in logs"
-            ERRORS=1
-          fi
-
-          if echo "$LOGS" | grep -q "not configured yet"; then
-            echo "OK: plugin correctly reports unconfigured state"
-          fi
-
-          if echo "$LOGS" | grep -qi "ClassNotFoundException.*flutemc\|NoClassDefFoundError.*flutemc\|Could not load plugin.*FluteMCLink"; then
-            echo "FAIL: plugin has class loading errors"
-            ERRORS=1
-          fi
-
-          if [ $ERRORS -ne 0 ]; then
-            echo "Smoke test FAILED"
+            echo "FAIL: [FluteMCLink] not found in logs"
+            echo "$LOGS" | tail -60
             exit 1
           fi
 
-          echo "Smoke test passed!"
+          if echo "$LOGS" | grep -q "services started"; then
+            echo "OK: services started (connected to mock CMS)"
+          else
+            echo "WARN: services may not have started — checking sync..."
+          fi
 
-      - name: Dump full logs on failure
+      # ------------------------------------------------------------------
+      # 6. Wait for sync cycles + command execution
+      # ------------------------------------------------------------------
+      - name: Wait for sync and command execution
+        timeout-minutes: 3
+        run: |
+          echo "Waiting for plugin to sync with mock CMS and execute commands..."
+          for i in $(seq 1 60); do
+            LOGS=$(docker logs mc-server 2>&1)
+
+            if echo "$LOGS" | grep -q "FluteMCLink sync test passed"; then
+              echo "OK: command 'say FluteMCLink sync test passed!' was executed"
+              break
+            fi
+            sleep 3
+          done
+
+          echo ""
+          echo "=== Plugin-related log lines ==="
+          docker logs mc-server 2>&1 | grep -i "flutemc\|FluteMCLink\|flute" || true
+          echo "================================="
+
+      # ------------------------------------------------------------------
+      # 7. Trigger a manual sync via RCON
+      # ------------------------------------------------------------------
+      - name: Install RCON client
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mcrcon > /dev/null 2>&1
+
+      - name: Force manual sync via RCON
+        run: |
+          sleep 5
+          mcrcon -H 127.0.0.1 -P 25575 -p testpass "flutelink sync" || echo "RCON sync sent (may return empty)"
+          mcrcon -H 127.0.0.1 -P 25575 -p testpass "flutelink status" || echo "RCON status sent"
+          sleep 10
+
+      # ------------------------------------------------------------------
+      # 8. Verify everything against mock CMS state
+      # ------------------------------------------------------------------
+      - name: Verify mock CMS received correct data
+        run: |
+          python3 .github/mock-cms/verify.py http://localhost:8888 90
+
+      # ------------------------------------------------------------------
+      # 9. Check MC server logs for command execution
+      # ------------------------------------------------------------------
+      - name: Verify commands executed on MC server
+        run: |
+          LOGS=$(docker logs mc-server 2>&1)
+          ERRORS=0
+
+          echo "=== Checking command execution ==="
+
+          if echo "$LOGS" | grep -q "FluteMCLink sync test passed"; then
+            echo "PASS: 'say' command executed — sync->command pipeline works"
+          else
+            echo "FAIL: 'say' command was not executed"
+            ERRORS=1
+          fi
+
+          if echo "$LOGS" | grep -q "Command queue works"; then
+            echo "PASS: second command also executed"
+          else
+            echo "WARN: second command may not have executed yet"
+          fi
+
+          if echo "$LOGS" | grep -q "queued.*new command"; then
+            echo "PASS: plugin logged command queueing"
+          else
+            echo "WARN: queue log message not found"
+          fi
+
+          echo ""
+          echo "=== Checking sync operation ==="
+
+          if echo "$LOGS" | grep -q "services started"; then
+            echo "PASS: services started successfully"
+          else
+            echo "FAIL: services did not start"
+            ERRORS=1
+          fi
+
+          if echo "$LOGS" | grep -qi "sync.*failed\|sync.*error"; then
+            echo "WARN: sync errors detected (may be transient)"
+            echo "$LOGS" | grep -i "sync.*failed\|sync.*error" | tail -3
+          else
+            echo "PASS: no sync errors"
+          fi
+
+          echo ""
+          echo "=== Checking debug output ==="
+          echo "$LOGS" | grep -c "POST /api/minecraft" || echo "0 API calls logged"
+
+          if [ $ERRORS -ne 0 ]; then
+            echo ""
+            echo "=== Full plugin logs ==="
+            echo "$LOGS" | grep -i "flutemc\|FluteMCLink" || true
+            exit 1
+          fi
+
+          echo ""
+          echo "All checks passed!"
+
+      # ------------------------------------------------------------------
+      # Cleanup
+      # ------------------------------------------------------------------
+      - name: Dump logs on failure
         if: failure()
-        run: docker logs mc-server 2>&1 || true
+        run: |
+          echo "=== MC Server Logs ==="
+          docker logs mc-server 2>&1 | tail -200 || true
+          echo ""
+          echo "=== Mock CMS State ==="
+          curl -s http://localhost:8888/test/state 2>/dev/null | python3 -m json.tool || true
 
       - name: Cleanup
         if: always()
         run: |
           docker stop mc-server 2>/dev/null || true
           docker rm mc-server 2>/dev/null || true
+          kill $CMS_PID 2>/dev/null || true
