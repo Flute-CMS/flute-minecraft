@@ -1,0 +1,120 @@
+name: Integration Test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    name: "Smoke test (Paper ${{ matrix.mc }} / Java ${{ matrix.java }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mc: "1.20.4"
+            java: 17
+          - mc: "1.20.6"
+            java: 21
+          - mc: "1.21.4"
+            java: 21
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build shadow JAR
+        run: ./gradlew shadowJar --no-daemon
+
+      - name: Prepare server directory
+        run: |
+          mkdir -p server/plugins
+          cp build/libs/FluteMCLink-*.jar server/plugins/
+
+      - name: Start Paper server
+        run: |
+          docker run -d \
+            --name mc-server \
+            -v "$(pwd)/server/plugins:/data/plugins" \
+            -e EULA=TRUE \
+            -e TYPE=PAPER \
+            -e VERSION=${{ matrix.mc }} \
+            -e ONLINE_MODE=false \
+            -e SPAWN_PROTECTION=0 \
+            -e MEMORY=1G \
+            -e JVM_XX_OPTS="-XX:+UseG1GC" \
+            -e ENABLE_COMMAND_BLOCK=false \
+            -e SNOOPER_ENABLED=false \
+            -e VIEW_DISTANCE=4 \
+            -e MAX_PLAYERS=2 \
+            -p 25565:25565 \
+            itzg/minecraft-server:java${{ matrix.java }}
+
+      - name: Wait for server to start
+        timeout-minutes: 5
+        run: |
+          echo "Waiting for Paper ${{ matrix.mc }} to finish starting..."
+          for i in $(seq 1 120); do
+            if docker logs mc-server 2>&1 | grep -q "Done ("; then
+              echo "Server started successfully!"
+              exit 0
+            fi
+            if ! docker ps -q -f name=mc-server | grep -q .; then
+              echo "Container stopped unexpectedly"
+              docker logs mc-server 2>&1
+              exit 1
+            fi
+            sleep 3
+          done
+          echo "Timeout waiting for server to start"
+          docker logs mc-server 2>&1
+          exit 1
+
+      - name: Check plugin loaded
+        run: |
+          LOGS=$(docker logs mc-server 2>&1)
+          echo "=== Server logs ==="
+          echo "$LOGS" | tail -80
+          echo "==================="
+
+          if echo "$LOGS" | grep -q "\[FluteMCLink\]"; then
+            echo "Plugin loaded successfully"
+          else
+            echo "FAIL: plugin did not load"
+            exit 1
+          fi
+
+          if echo "$LOGS" | grep -q "not configured yet"; then
+            echo "Plugin correctly reports unconfigured state (expected)"
+          fi
+
+          if echo "$LOGS" | grep -qi "error.*FluteMCLink\|ClassNotFoundException\|NoClassDefFoundError\|Could not load.*FluteMCLink"; then
+            echo "FAIL: plugin has errors"
+            exit 1
+          fi
+
+          echo "Smoke test passed!"
+
+      - name: Server status
+        if: always()
+        run: |
+          echo "=== Full server log ==="
+          docker logs mc-server 2>&1 || true
+          docker stop mc-server 2>/dev/null || true
+          docker rm mc-server 2>/dev/null || true
