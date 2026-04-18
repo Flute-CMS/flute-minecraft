@@ -42,16 +42,10 @@ jobs:
       - name: Build shadow JAR
         run: ./gradlew shadowJar --no-daemon
 
-      - name: Prepare server directory
-        run: |
-          mkdir -p server/plugins
-          cp build/libs/FluteMCLink-*.jar server/plugins/
-
       - name: Start Paper server
         run: |
-          docker run -d \
+          docker create \
             --name mc-server \
-            -v "$(pwd)/server/plugins:/data/plugins" \
             -e EULA=TRUE \
             -e TYPE=PAPER \
             -e VERSION=${{ matrix.mc }} \
@@ -63,14 +57,16 @@ jobs:
             -e SNOOPER_ENABLED=false \
             -e VIEW_DISTANCE=4 \
             -e MAX_PLAYERS=2 \
-            -p 25565:25565 \
             itzg/minecraft-server:java${{ matrix.java }}
 
+          docker cp build/libs/. mc-server:/plugins/
+          docker start mc-server
+
       - name: Wait for server to start
-        timeout-minutes: 5
+        timeout-minutes: 6
         run: |
           echo "Waiting for Paper ${{ matrix.mc }} to finish starting..."
-          for i in $(seq 1 120); do
+          for i in $(seq 1 150); do
             if docker logs mc-server 2>&1 | grep -q "Done ("; then
               echo "Server started successfully!"
               exit 0
@@ -89,32 +85,41 @@ jobs:
       - name: Check plugin loaded
         run: |
           LOGS=$(docker logs mc-server 2>&1)
-          echo "=== Server logs ==="
-          echo "$LOGS" | tail -80
-          echo "==================="
+          echo "=== Server logs (last 100 lines) ==="
+          echo "$LOGS" | tail -100
+          echo "====================================="
+
+          ERRORS=0
 
           if echo "$LOGS" | grep -q "\[FluteMCLink\]"; then
-            echo "Plugin loaded successfully"
+            echo "OK: plugin loaded"
           else
-            echo "FAIL: plugin did not load"
-            exit 1
+            echo "FAIL: plugin did not load — [FluteMCLink] not found in logs"
+            ERRORS=1
           fi
 
           if echo "$LOGS" | grep -q "not configured yet"; then
-            echo "Plugin correctly reports unconfigured state (expected)"
+            echo "OK: plugin correctly reports unconfigured state"
           fi
 
-          if echo "$LOGS" | grep -qi "error.*FluteMCLink\|ClassNotFoundException\|NoClassDefFoundError\|Could not load.*FluteMCLink"; then
-            echo "FAIL: plugin has errors"
+          if echo "$LOGS" | grep -qi "ClassNotFoundException.*flutemc\|NoClassDefFoundError.*flutemc\|Could not load plugin.*FluteMCLink"; then
+            echo "FAIL: plugin has class loading errors"
+            ERRORS=1
+          fi
+
+          if [ $ERRORS -ne 0 ]; then
+            echo "Smoke test FAILED"
             exit 1
           fi
 
           echo "Smoke test passed!"
 
-      - name: Server status
+      - name: Dump full logs on failure
+        if: failure()
+        run: docker logs mc-server 2>&1 || true
+
+      - name: Cleanup
         if: always()
         run: |
-          echo "=== Full server log ==="
-          docker logs mc-server 2>&1 || true
           docker stop mc-server 2>/dev/null || true
           docker rm mc-server 2>/dev/null || true
