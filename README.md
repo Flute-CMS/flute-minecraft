@@ -1,117 +1,67 @@
-# FluteMC Link
+# FluteMCLink
 
-A Paper plugin that connects your Minecraft server to your Flute CMS
-website. It syncs players, runs commands the website queues, applies
-economy deposits, tracks bans, and lets players link their in-game
-account to their website account.
+Paper plugin that bridges a Minecraft server with [Flute CMS](https://flute-cms.com). Syncs online players, executes queued commands from the web panel, pushes game events, and lets players link their in-game account to the website. Built for web dashboards, shop fulfilment, and admin panels.
 
-**Works on:** Paper 1.20.1 – 1.21.x (and Purpur / Pufferfish / Folia\*)
-with Java 17+. Also runs on **Mohist / Magma / Arclight** (Forge hybrid)
-and **Banner** (Fabric hybrid) — see
-[HYBRID_SERVERS.md](docs/HYBRID_SERVERS.md). Spigot is not supported.
-
-**Replaces:** AzLink, Tebex / BuycraftX, NamelessMC Link — see
-[docs/MIGRATION.md](docs/MIGRATION.md).
+**Works on:** Paper 1.20.1 -- 1.21.x (Purpur / Pufferfish / Folia), Java 17+. Also runs on Mohist / Magma / Arclight (Forge hybrid) and Banner (Fabric hybrid).
 
 ---
 
-## 30-second install
+## Features
 
-```
-1.  Drop dist/FluteMCLink-1.0.0.jar into your server's plugins/ folder.
-2.  Start the server once. Stop it.
-3.  In your Flute CMS admin panel, create a server record and copy
-    the server id + token.
-4.  Start the server again. In console:
-        /flutelink setup https://your-cms.example.com 1 <your-token>
-5.  You should see: "✔ Connection OK — syncing every 30s."
-```
-
-**Full walk-through** with screenshots' worth of detail:
-[docs/INSTALLATION.md](docs/INSTALLATION.md).
+- **Periodic sync** (every 30 s) -- online players, TPS, RAM, uptime pushed to the CMS; commands, balance deltas, kicks, and announcements pulled back
+- **Player event stream** -- join / quit / chat events pushed in real time
+- **Account linking** -- `/flutelink link <code>` ties the in-game account to the website profile
+- **Economy bridge** (Vault) -- balance deposits applied from the web shop
+- **LuckPerms / Essentials / SkinsRestorer / LiteBans** -- group sync, mute/jail state, skin texture, ban list
+- **PlaceholderAPI expansion** -- expose CMS data as `%flutelink_*%` placeholders
+- **HMAC-signed requests** -- every API call is signed with a shared secret
+- **Persistent command queue** -- commands survive server restarts, rate-limited per tick
+- **DataContributor SPI** -- third-party plugins can inject custom data into the sync payload without forking
+- **Bukkit API** -- `FluteLinkAPI` service, `FluteLinkSyncEvent`, `PlayerLinkedEvent`
 
 ---
 
-## What it does — in one screen
+## Quick start
 
-### On a timer (every 30 s by default)
+1. Drop `FluteMCLink-1.0.0.jar` into your server's `plugins/` folder.
+2. Start the server once, then stop it.
+3. In your Flute CMS admin panel, create a server record and copy the server id + token.
+4. Start the server again. In console:
+   ```
+   /flutelink setup https://your-cms.example.com 1 <your-token>
+   ```
+5. Verify: you should see `Connection OK -- syncing every 30s`.
 
-The plugin sends to the CMS:
-
-- Online players (UUID, name, IP, ping, world)
-- TPS, RAM, uptime
-- Each player's Vault balance, LuckPerms groups, Essentials mute/jail
-  state, SkinsRestorer skin texture — if the matching plugin is
-  installed
-- Custom data from any other plugin that implements
-  [`DataContributor`](docs/API.md#datacontributor-spi)
-
-And it receives from the CMS:
-
-- Commands to run (with `{player}` / `{uuid}` placeholders)
-- Balance deltas to apply via Vault
-- Kicks to dispatch
-- Announcements (broadcast, actionbar, title, PM)
-
-### On player events
-
-- Join / quit / chat events pushed to the CMS (`/event` endpoint)
-- `/flutelink link <code>` — player links their in-game account to the
-  website account they already have
-- Bans trigger a push to the CMS ban list
-
-### For other plugins
-
-- A `FluteLinkAPI` Bukkit service for queueing commands and forcing
-  sync.
-- Bukkit events `FluteLinkSyncEvent` and `PlayerLinkedEvent`.
-- A `DataContributor` SPI so you can shove custom data into the sync
-  payload without forking.
-
----
-
-## Compared to the alternatives
-
-| Feature                                   | FluteMC Link | AzLink | Tebex | NamelessMC |
-|-------------------------------------------|:--:|:--:|:--:|:--:|
-| Pull-based command queue                  | ✅ | ✅ | ✅ | ✅ |
-| HMAC-signed requests                      | ✅ | ❌ | ❌ | ❌ |
-| Persistent queue on disk                  | ✅ | ✅ | ✅ | ❌ |
-| Commands-per-tick rate limit              | ✅ | ✅ | ✅ | ❌ |
-| `require_online` flag                     | ✅ | ❌ | ✅ | ❌ |
-| Vault economy bridge                      | ✅ | ✅ | ❌ | ❌ |
-| LuckPerms group sync                      | ✅ | ❌ | ❌ | ✅ |
-| PlaceholderAPI expansion                  | ✅ | ✅ | ❌ | ❌ |
-| SkinsRestorer texture capture             | ✅ | ❌ | ❌ | ❌ |
-| EssentialsX mute / jail state             | ✅ | ❌ | ❌ | ❌ |
-| Ban list sync                             | ✅ | ✅ | ❌ | ✅ |
-| Account linking via code                  | ✅ | ✅ | ❌ | ✅ |
-| Kicks / announcements / actionbar / title | ✅ | ❌ | ❌ | ❌ |
-| Event stream (join / quit / chat)         | ✅ | ❌ | ❌ | ✅ |
-| Configurable endpoint paths (migration)   | ✅ | ❌ | ❌ | ❌ |
-| Configurable placeholder style            | ✅ | ❌ | ❌ | ❌ |
-| Public API for third-party plugins        | ✅ | ❌ | ❌ | ❌ |
-| DataContributor SPI                       | ✅ | ❌ | ❌ | ❌ |
+Full walk-through: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ---
 
 ## Documentation
 
-| Topic                                              | Start here |
-|----------------------------------------------------|------------|
-| What Minecraft versions / Java versions work       | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
-| Running on Forge / Fabric (Mohist, Arclight, …)    | [docs/HYBRID_SERVERS.md](docs/HYBRID_SERVERS.md) |
-| Install step-by-step                               | [docs/INSTALLATION.md](docs/INSTALLATION.md) |
-| Every config key explained                         | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) |
-| Every command                                      | [docs/COMMANDS.md](docs/COMMANDS.md) |
-| Placeholders, PlaceholderAPI expansion             | [docs/PLACEHOLDERS.md](docs/PLACEHOLDERS.md) |
-| Vault / LuckPerms / SkinsRestorer / EssentialsX…   | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) |
-| Wire protocol, CMS-side reference DB schema        | [docs/PROTOCOL.md](docs/PROTOCOL.md) |
-| Migrate from AzLink / Tebex / NamelessMC           | [docs/MIGRATION.md](docs/MIGRATION.md) |
-| Writing plugins against the public API             | [docs/API.md](docs/API.md) |
-| Security — HMAC, token rotation, hardening         | [docs/SECURITY.md](docs/SECURITY.md) |
-| Publishing releases to Modrinth                    | [docs/PUBLISHING.md](docs/PUBLISHING.md) |
-| Something broke                                    | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
+| File | Covers |
+|---|---|
+| [docs/INSTALLATION.md](docs/INSTALLATION.md) | step-by-step install |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | every config key explained |
+| [docs/COMMANDS.md](docs/COMMANDS.md) | every command |
+| [docs/PROTOCOL.md](docs/PROTOCOL.md) | wire protocol, CMS-side reference |
+| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Vault / LuckPerms / SkinsRestorer / Essentials / LiteBans |
+| [docs/PLACEHOLDERS.md](docs/PLACEHOLDERS.md) | PlaceholderAPI expansion |
+| [docs/API.md](docs/API.md) | public API for third-party plugins |
+| [docs/SECURITY.md](docs/SECURITY.md) | HMAC, token rotation, hardening |
+| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Minecraft / Java version matrix |
+| [docs/HYBRID_SERVERS.md](docs/HYBRID_SERVERS.md) | Forge / Fabric hybrid servers |
+| [docs/MIGRATION.md](docs/MIGRATION.md) | migrate from AzLink / Tebex / NamelessMC |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | common issues |
+
+---
+
+## Requirements
+
+- Paper 1.20.1+ (or Purpur / Pufferfish / Folia)
+- Java 17+
+- [Flute CMS](https://flute-cms.com) instance with a server record
+
+Optional: Vault, LuckPerms, PlaceholderAPI, EssentialsX, SkinsRestorer, LiteBans.
 
 ---
 
@@ -119,19 +69,13 @@ And it receives from the CMS:
 
 ```bash
 ./gradlew shadowJar
-# → build/libs/FluteMCLink-<version>.jar
+# -> build/libs/FluteMCLink-<version>.jar
 ```
 
-Requires Java 17+. No global Gradle install needed — the wrapper pulls
-what it needs on first run.
-
-**Windows + Cyrillic path:** `./gradlew test` fails with
-`ClassNotFoundException` due to a known JDK launcher bug. Build from
-an ASCII path (`C:\plugins\flute-mc-link\`) or see
-[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#tests-fail-from-a-cyrillic--cjk-path-on-windows).
+Requires Java 17+. The Gradle wrapper pulls what it needs on first run.
 
 ---
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT -- see [LICENSE](LICENSE).
