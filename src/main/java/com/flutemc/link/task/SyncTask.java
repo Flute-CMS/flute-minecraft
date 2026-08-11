@@ -9,6 +9,7 @@ import com.flutemc.link.queue.CommandQueue;
 import com.flutemc.link.queue.PendingCommand;
 import com.flutemc.link.service.ResponseApplier;
 import com.flutemc.link.service.ServerInfoService;
+import com.flutemc.link.service.SiteDataCache;
 import com.flutemc.link.service.VoteGoalCache;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
@@ -35,6 +36,7 @@ public final class SyncTask extends BukkitRunnable {
     private final ServerInfoService info;
     private final ResponseApplier applier;
     private final VoteGoalCache voteGoals;
+    private final SiteDataCache siteData;
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     private volatile long lastSyncMillis = 0L;
@@ -43,13 +45,15 @@ public final class SyncTask extends BukkitRunnable {
 
     public SyncTask(Plugin plugin, ApiClient api, CommandQueue queue,
                     ServerInfoService info, ResponseApplier applier,
-                    VoteGoalCache voteGoals) {
+                    VoteGoalCache voteGoals,
+                    SiteDataCache siteData) {
         this.plugin = plugin;
         this.api = api;
         this.queue = queue;
         this.info = info;
         this.applier = applier;
         this.voteGoals = voteGoals;
+        this.siteData = siteData;
     }
 
     @Override
@@ -120,6 +124,9 @@ public final class SyncTask extends BukkitRunnable {
         }
         if (voteGoals != null) {
             voteGoals.update(resp.voteGoal());
+        }
+        if (siteData != null) {
+            siteData.update(resp.siteBalances(), resp.trackPlaceholders());
         }
         applier.apply(resp);
         return accepted;

@@ -24,6 +24,7 @@ public final class PlayerSnapshot {
     @SerializedName("skin_value")      private final String skinValue;
     @SerializedName("skin_signature")  private final String skinSignature;
     @SerializedName("data")            private final Map<String, Map<String, Object>> data;
+    @SerializedName("placeholders")    private final Map<String, String> placeholders;
 
     public PlayerSnapshot(String uuid,
                           String name,
@@ -35,7 +36,8 @@ public final class PlayerSnapshot {
                           Long playtimeTicks,
                           String skinValue,
                           String skinSignature,
-                          Map<String, Map<String, Object>> data) {
+                          Map<String, Map<String, Object>> data,
+                          Map<String, String> placeholders) {
         this.uuid = uuid;
         this.name = name;
         this.ip = ip;
@@ -47,6 +49,7 @@ public final class PlayerSnapshot {
         this.skinValue = skinValue;
         this.skinSignature = skinSignature;
         this.data = data == null ? Collections.emptyMap() : data;
+        this.placeholders = placeholders == null ? Collections.emptyMap() : placeholders;
     }
 
     public String uuid()            { return uuid; }
@@ -57,6 +60,7 @@ public final class PlayerSnapshot {
     public List<String> groups()    { return groups; }
     public Double balance()         { return balance; }
     public Long playtimeTicks()     { return playtimeTicks; }
+    public Map<String, String> placeholders() { return placeholders; }
     public String skinValue()       { return skinValue; }
     public String skinSignature()   { return skinSignature; }
     public Map<String, Map<String, Object>> data() { return data; }

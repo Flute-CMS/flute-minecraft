@@ -36,6 +36,7 @@ public final class ServerInfoService {
     private final EssentialsBridge essentials;
     private final PlaytimeTracker playtime;
     private final FluteLinkAPIImpl api;
+    private final SiteDataCache siteData;
     private final Logger log;
     private final AtomicBoolean firstSnapshot = new AtomicBoolean(true);
 
@@ -47,6 +48,7 @@ public final class ServerInfoService {
                              EssentialsBridge essentials,
                              PlaytimeTracker playtime,
                              FluteLinkAPIImpl api,
+                             SiteDataCache siteData,
                              Logger log) {
         this.serverId = serverId;
         this.pluginVersion = pluginVersion;
@@ -56,6 +58,7 @@ public final class ServerInfoService {
         this.essentials = essentials;
         this.playtime = playtime;
         this.api = api;
+        this.siteData = siteData;
         this.log = log;
     }
 
@@ -110,6 +113,7 @@ public final class ServerInfoService {
         }
 
         Map<String, Map<String, Object>> contributorData = collectContributorData(p);
+        Map<String, String> placeholders = resolveTracked(p);
 
         return new PlayerSnapshot(
                 p.getUniqueId().toString(),
@@ -122,8 +126,38 @@ public final class ServerInfoService {
                 playtimeTicks,
                 skinValue,
                 skinSignature,
-                contributorData
+                contributorData,
+                placeholders
         );
+    }
+
+    /**
+     * Values for the placeholders the website asked to track. Resolved here because the
+     * game server is the only place that can answer them — reading another plugin's
+     * database from the site would tie us to its schema.
+     */
+    private Map<String, String> resolveTracked(Player p) {
+        List<String> wanted = siteData == null ? Collections.emptyList() : siteData.trackedPlaceholders();
+
+        if (wanted.isEmpty() || Bukkit.getPluginManager().getPlugin("PlaceholderAPI") == null) {
+            return Collections.emptyMap();
+        }
+
+        Map<String, String> out = new LinkedHashMap<>();
+
+        for (String placeholder : wanted) {
+            try {
+                String value = me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(p, placeholder);
+
+                if (value != null && !value.isEmpty() && !value.equals(placeholder)) {
+                    out.put(placeholder, value);
+                }
+            } catch (Throwable t) {
+                if (log != null) log.fine("[FluteMCLink] placeholder " + placeholder + " failed: " + t.getMessage());
+            }
+        }
+
+        return out;
     }
 
     private Map<String, Map<String, Object>> collectContributorData(Player p) {

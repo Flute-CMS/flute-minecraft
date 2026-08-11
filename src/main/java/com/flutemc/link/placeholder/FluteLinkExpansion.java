@@ -71,6 +71,13 @@ public final class FluteLinkExpansion extends PlaceholderExpansion {
             case "queue_size":   return Integer.toString(q == null ? 0 : q.size());
             case "server_id":    return Integer.toString(cfg == null ? 0 : cfg.serverId());
 
+            case "site_balance": {
+                if (player == null) return "0";
+                Double site = plugin.siteDataCache() == null
+                        ? null
+                        : plugin.siteDataCache().balance(player.getUniqueId());
+                return site == null ? "0" : String.format("%.2f", site);
+            }
             case "balance": {
                 if (player == null) return "0";
                 var eco = plugin.economyBridge();

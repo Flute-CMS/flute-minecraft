@@ -19,6 +19,7 @@ import com.flutemc.link.queue.CommandQueue;
 import com.flutemc.link.service.PlaytimeTracker;
 import com.flutemc.link.service.ResponseApplier;
 import com.flutemc.link.service.ServerInfoService;
+import com.flutemc.link.service.SiteDataCache;
 import com.flutemc.link.service.VoteGoalCache;
 import com.flutemc.link.task.CommandExecutorTask;
 import com.flutemc.link.task.SyncTask;
@@ -51,6 +52,7 @@ public final class FluteMCLink extends JavaPlugin {
     private EssentialsBridge essentialsBridge;
     private PlaytimeTracker playtimeTracker;
     private VoteGoalCache voteGoalCache;
+    private SiteDataCache siteDataCache;
 
     private final List<Listener> registeredListeners = new ArrayList<>();
     private boolean papiRegistered = false;
@@ -122,6 +124,7 @@ public final class FluteMCLink extends JavaPlugin {
                 ? new LiteBansBridge(this, getLogger(), null) : null;
         this.playtimeTracker = new PlaytimeTracker();
         this.voteGoalCache = new VoteGoalCache();
+        this.siteDataCache = new SiteDataCache();
 
         Path queueFile = getDataFolder().toPath().resolve("queue.json");
         this.commandQueue = new CommandQueue(
@@ -137,10 +140,10 @@ public final class FluteMCLink extends JavaPlugin {
                 getDescription().getVersion(),
                 economyBridge, luckPermsBridge, skinsRestorerBridge,
                 essentialsBridge, playtimeTracker,
-                apiService, getLogger());
+                apiService, siteDataCache, getLogger());
         ResponseApplier applier = new ResponseApplier(this, economyBridge);
 
-        this.syncTask = new SyncTask(this, apiClient, commandQueue, info, applier, voteGoalCache);
+        this.syncTask = new SyncTask(this, apiClient, commandQueue, info, applier, voteGoalCache, siteDataCache);
         PlaceholderResolver placeholders = new PlaceholderResolver(config.placeholderStyle());
         this.executorTask = new CommandExecutorTask(this, apiClient, commandQueue, config, placeholders);
 
@@ -231,4 +234,5 @@ public final class FluteMCLink extends JavaPlugin {
     public EssentialsBridge      essentialsBridge()      { return essentialsBridge; }
     public PlaytimeTracker       playtimeTracker()       { return playtimeTracker; }
     public VoteGoalCache         voteGoalCache()         { return voteGoalCache; }
+    public SiteDataCache         siteDataCache()         { return siteDataCache; }
 }

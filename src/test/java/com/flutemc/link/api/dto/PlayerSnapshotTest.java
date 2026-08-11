@@ -25,7 +25,8 @@ class PlayerSnapshotTest {
                 List.of("default", "vip"),
                 5000.0, 144000L,
                 "skin-value", "skin-signature",
-                data
+                data,
+                Map.of("%server_tps%", "20.0")
         );
 
         String json = GSON.toJson(snap);
@@ -37,17 +38,19 @@ class PlayerSnapshotTest {
         assertTrue(json.contains("\"skin_signature\":\"skin-signature\""));
         assertTrue(json.contains("\"com.example.ranks\""));
         assertTrue(json.contains("\"prestige\":3"));
+        assertTrue(json.contains("\"%server_tps%\":\"20.0\""), "tracked placeholders travel with the snapshot");
     }
 
     @Test
     void defaultsForOptionalFields() {
         PlayerSnapshot snap = new PlayerSnapshot(
                 "u", "n", null, 0, null,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
         assertNotNull(snap.groups());
         assertTrue(snap.groups().isEmpty());
         assertTrue(snap.data().isEmpty());
         assertNull(snap.balance());
         assertNull(snap.skinValue());
+        assertTrue(snap.placeholders().isEmpty());
     }
 }

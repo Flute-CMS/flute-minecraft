@@ -22,6 +22,8 @@ public final class SyncResponse {
     @SerializedName("kicks")           private Map<String, String> kicks;
     @SerializedName("announcements")   private List<Announcement> announcements;
     @SerializedName("vote_goal")       private VoteGoal voteGoal;
+    @SerializedName("site_balances")   private Map<String, Double> siteBalances;
+    @SerializedName("track_placeholders") private List<String> trackPlaceholders;
     @SerializedName("next_sync")       private Integer nextSyncSeconds;
     @SerializedName("maintenance")     private boolean maintenance;
 
@@ -43,6 +45,14 @@ public final class SyncResponse {
         return announcements == null ? Collections.emptyList() : announcements;
     }
     public VoteGoal voteGoal()         { return voteGoal; }
+
+    public Map<String, Double> siteBalances() {
+        return siteBalances == null ? Collections.emptyMap() : siteBalances;
+    }
+
+    public List<String> trackPlaceholders() {
+        return trackPlaceholders == null ? Collections.emptyList() : trackPlaceholders;
+    }
     public Integer nextSyncSeconds()   { return nextSyncSeconds; }
     public boolean maintenance()       { return maintenance; }
 
