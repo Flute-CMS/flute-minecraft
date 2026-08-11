@@ -10,9 +10,13 @@ softdepend: [PlaceholderAPI, Vault, LuckPerms]
 commands:
   flutelink:
     description: Manage FluteMC Link integration with the CMS.
-    usage: /<command> <setup|status|reload|sync|queue> [args...]
+    usage: /<command> <link <code>|setup|status|reload|sync|queue> [args...]
     aliases: [fmclink, fmcl]
-    permission: flutelink.admin
+    # No command-level permission on purpose: `/flutelink link` is a player
+    # command (flutelink.link, default true) and the admin subcommands check
+    # flutelink.admin themselves. Gating the whole command on flutelink.admin
+    # made the client hide it, so players got "unknown command" instead of the
+    # linking flow.
 permissions:
   flutelink.admin:
     description: Full access to /flutelink command.
