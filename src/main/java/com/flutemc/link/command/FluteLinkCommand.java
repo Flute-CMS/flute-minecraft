@@ -4,6 +4,7 @@ import com.flutemc.link.FluteMCLink;
 import com.flutemc.link.api.ApiClient;
 import com.flutemc.link.api.dto.LinkRequest;
 import com.flutemc.link.api.dto.LinkResponse;
+import com.flutemc.link.api.dto.LoginLinkResponse;
 import com.flutemc.link.config.PluginConfig;
 import com.flutemc.link.event.PlayerLinkedEvent;
 import com.flutemc.link.i18n.Messages;
@@ -34,7 +35,7 @@ public final class FluteLinkCommand implements TabExecutor {
     private static final List<String> ADMIN_SUB =
             List.of("setup", "status", "sync", "queue", "reload");
     private static final List<String> PLAYER_SUB =
-            List.of("link");
+            List.of("link", "login");
 
     private final FluteMCLink plugin;
 
@@ -89,6 +90,8 @@ public final class FluteLinkCommand implements TabExecutor {
         }
         if ("link".equals(sub)) {
             handleLink(player, msg, args);
+        } else if ("login".equals(sub)) {
+            handleLoginLink(player, msg);
         }
     }
 
@@ -132,6 +135,41 @@ public final class FluteLinkCommand implements TabExecutor {
                         ? resp.message()
                         : "unknown error";
                 send(player, msg.get("link.failed", Map.of("reason", reason)));
+            }
+        });
+    }
+
+    /**
+     * Asks the CMS for a one-time sign-in URL for this player. The link is sent on
+     * demand rather than pushed on every join, and Adventure renders the click event
+     * in whatever format the player's client speaks.
+     */
+    private void handleLoginLink(Player player, Messages msg) {
+        ApiClient api = plugin.apiClient();
+        if (api == null) {
+            player.sendMessage(msg.get("common.unavailable"));
+            return;
+        }
+
+        String uuid = player.getUniqueId().toString();
+        String name = player.getName();
+
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            LoginLinkResponse resp;
+            try {
+                resp = api.loginLink(uuid, name);
+            } catch (RuntimeException e) {
+                send(player, msg.get("login.failed",
+                        Map.of("reason", e.getMessage() == null ? "unknown" : e.getMessage())));
+                return;
+            }
+            if (resp != null && resp.ok()) {
+                send(player, msg.get("login.ok", Map.of(
+                        "url", resp.url(),
+                        "minutes", Integer.toString(Math.max(1, resp.ttl() / 60)))));
+            } else {
+                String reason = resp != null && resp.message() != null ? resp.message() : "unknown error";
+                send(player, msg.get("login.failed", Map.of("reason", reason)));
             }
         });
     }

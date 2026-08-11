@@ -17,14 +17,16 @@ public final class ApiPaths {
     private final String link;
     private final String ban;
     private final String event;
+    private final String loginLink;
 
     private ApiPaths(String sync, String commandsExecuted,
-                     String link, String ban, String event) {
+                     String link, String ban, String event, String loginLink) {
         this.sync = sync;
         this.commandsExecuted = commandsExecuted;
         this.link = link;
         this.ban = ban;
         this.event = event;
+        this.loginLink = loginLink;
     }
 
     public static ApiPaths defaults() {
@@ -33,7 +35,8 @@ public final class ApiPaths {
                 "/api/minecraft/servers/{id}/commands/executed",
                 "/api/minecraft/servers/{id}/link",
                 "/api/minecraft/servers/{id}/ban",
-                "/api/minecraft/servers/{id}/event"
+                "/api/minecraft/servers/{id}/event",
+                "/api/minecraft/servers/{id}/login-link"
         );
     }
 
@@ -45,7 +48,8 @@ public final class ApiPaths {
                 section.getString("commands-executed", def.commandsExecuted),
                 section.getString("link",              def.link),
                 section.getString("ban",               def.ban),
-                section.getString("event",             def.event)
+                section.getString("event",             def.event),
+                section.getString("login-link",        def.loginLink)
         );
     }
 
@@ -54,6 +58,7 @@ public final class ApiPaths {
     public String link(int serverId)             { return fill(link, serverId); }
     public String ban(int serverId)              { return fill(ban, serverId); }
     public String event(int serverId)            { return fill(event, serverId); }
+    public String loginLink(int serverId)        { return fill(loginLink, serverId); }
 
     private static String fill(String template, int serverId) {
         return template.replace("{id}", Integer.toString(serverId));

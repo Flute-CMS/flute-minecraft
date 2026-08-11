@@ -19,7 +19,11 @@ common:
 # /flutelink status + /flutelink help
 help:
   admin: "{prefix}&7Admin: &f/flutelink <setup|status|sync|queue|reload>"
-  player: "{prefix}&7Player: &f/flutelink link <code>"
+  player: "{prefix}&7Player: &f/flutelink link <code> &7| &f/flutelink login"
+
+login:
+  ok: "{prefix}<gray>Your website account: <aqua><underlined><click:open_url:'{url}'><hover:show_text:'One-time link, valid {minutes} minutes'>click here to sign in</hover></click></underlined><gray> — or copy: <dark_gray>{url}"
+  failed: "{prefix}&cCould not get a sign-in link: &7{reason}"
 
 status:
   header:            "{prefix}&b— FluteMCLink status —"

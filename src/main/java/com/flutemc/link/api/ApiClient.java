@@ -4,6 +4,7 @@ import com.flutemc.link.api.dto.BanReport;
 import com.flutemc.link.api.dto.EventRequest;
 import com.flutemc.link.api.dto.LinkRequest;
 import com.flutemc.link.api.dto.LinkResponse;
+import com.flutemc.link.api.dto.LoginLinkResponse;
 import com.flutemc.link.api.dto.ReportRequest;
 import com.flutemc.link.api.dto.SyncRequest;
 import com.flutemc.link.api.dto.SyncResponse;
@@ -22,6 +23,7 @@ import okhttp3.ResponseBody;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -78,6 +80,15 @@ public final class ApiClient {
             return parse(resp, LinkResponse.class);
         } catch (IOException e) {
             throw new ApiException("link I/O failure: " + e.getMessage(), e);
+        }
+    }
+
+    public LoginLinkResponse loginLink(String uuid, String name) {
+        String body = gson.toJson(Map.of("uuid", uuid, "name", name));
+        try (Response resp = post(paths.loginLink(config.serverId()), body)) {
+            return parse(resp, LoginLinkResponse.class);
+        } catch (IOException e) {
+            throw new ApiException("loginLink I/O failure: " + e.getMessage(), e);
         }
     }
 
