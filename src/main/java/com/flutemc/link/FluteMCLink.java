@@ -12,6 +12,7 @@ import com.flutemc.link.integration.LiteBansBridge;
 import com.flutemc.link.integration.LuckPermsBridge;
 import com.flutemc.link.integration.SkinsRestorerBridge;
 import com.flutemc.link.listener.BanListener;
+import com.flutemc.link.listener.VoteListener;
 import com.flutemc.link.listener.PlayerListener;
 import com.flutemc.link.placeholder.FluteLinkExpansion;
 import com.flutemc.link.queue.CommandQueue;
@@ -151,6 +152,12 @@ public final class FluteMCLink extends JavaPlugin {
                 this, syncTask, apiClient, playtimeTracker, config.pushChatEvents());
         getServer().getPluginManager().registerEvents(playerListener, this);
         registeredListeners.add(playerListener);
+
+        VoteListener voteListener = VoteListener.register(this, apiClient);
+        if (voteListener != null) {
+            registeredListeners.add(voteListener);
+            getLogger().info("[FluteMCLink] Votifier found, votes are reported to the website.");
+        }
 
         if (config.pushBans()) {
             BanListener banListener = new BanListener(this, apiClient);

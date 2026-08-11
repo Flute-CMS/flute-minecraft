@@ -6,7 +6,7 @@ load: POSTWORLD
 author: FluteCMS
 website: https://flute-cms.com
 description: Bridge between Flute CMS and a Minecraft server — player sync, command queue, metrics and shop fulfillment.
-softdepend: [PlaceholderAPI, Vault, LuckPerms]
+softdepend: [PlaceholderAPI, Vault, LuckPerms, Votifier]
 commands:
   flutelink:
     description: Manage FluteMC Link integration with the CMS.
