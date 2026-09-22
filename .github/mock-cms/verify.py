@@ -1,8 +1,6 @@
 """
-Verification script for the FluteMCLink integration test.
-
-Polls the mock CMS /test/state endpoint and asserts that the plugin
-performed the expected interactions.
+Asserts what the plugin did against the mock site (GET /test/state).
+usage: verify.py <mock-url> <timeout-seconds>
 """
 
 import json
@@ -15,122 +13,59 @@ TIMEOUT = int(sys.argv[2]) if len(sys.argv) > 2 else 120
 
 
 def get_state():
-    req = urllib.request.Request(f"{MOCK_URL}/test/state")
-    with urllib.request.urlopen(req, timeout=5) as resp:
+    with urllib.request.urlopen(f"{MOCK_URL}/test/state", timeout=5) as resp:
         return json.loads(resp.read())
 
 
-def check(name, condition, detail=""):
-    status = "PASS" if condition else "FAIL"
-    msg = f"[{status}] {name}"
-    if detail:
-        msg += f" — {detail}"
-    print(msg, flush=True)
-    return condition
+def acks_by_id(st):
+    out = {}
+    for a in st["acks"]:
+        out[a["id"]] = a
+    return out
 
 
 def main():
-    print(f"Waiting up to {TIMEOUT}s for plugin to sync with mock CMS...", flush=True)
-
     deadline = time.time() + TIMEOUT
     st = None
     while time.time() < deadline:
         try:
             st = get_state()
-            if st["sync_count"] >= 2:
+            if len(acks_by_id(st)) >= 3 and st["sync_count"] >= 2:
                 break
         except Exception:
             pass
         time.sleep(3)
-
     if st is None:
-        print("FAIL: could not reach mock CMS", flush=True)
+        print("FAIL: could not reach the mock site", flush=True)
         sys.exit(1)
-
-    print(f"\n{'='*60}", flush=True)
-    print("FluteMCLink Integration Test Results", flush=True)
-    print(f"{'='*60}\n", flush=True)
-
-    results = []
-
-    results.append(check(
-        "Sync received",
-        st["sync_count"] >= 1,
-        f"sync_count={st['sync_count']}",
-    ))
 
     body = st.get("last_sync_body") or {}
-    results.append(check(
-        "Sync body has server_id",
-        body.get("server_id") == 1,
-        f"server_id={body.get('server_id')}",
-    ))
-    results.append(check(
-        "Sync body has version",
-        bool(body.get("version")),
-        f"version={body.get('version')}",
-    ))
-    results.append(check(
-        "Sync body has server_software",
-        bool(body.get("server_software")),
-        f"server_software={body.get('server_software')}",
-    ))
-    results.append(check(
-        "Sync body has tps",
-        isinstance(body.get("tps"), (int, float)) and body["tps"] > 0,
-        f"tps={body.get('tps')}",
-    ))
-    results.append(check(
-        "Sync body has ram_used",
-        isinstance(body.get("ram_used"), (int, float)) and body["ram_used"] > 0,
-        f"ram_used={body.get('ram_used')}",
-    ))
-    results.append(check(
-        "Sync body has players list",
-        isinstance(body.get("players"), list),
-        f"players_count={len(body.get('players', []))}",
-    ))
-    results.append(check(
-        "Sync body has timestamp",
-        isinstance(body.get("timestamp"), (int, float)) and body["timestamp"] > 0,
-        f"timestamp={body.get('timestamp')}",
-    ))
-
-    results.append(check(
-        "Commands were reported back",
-        len(st["commands_reported"]) >= 2,
-        f"reported={len(st['commands_reported'])}",
-    ))
-
-    if st["commands_reported"]:
-        first = st["commands_reported"][0]
-        results.append(check(
-            "Command report has id",
-            "id" in first,
-            f"id={first.get('id')}",
-        ))
-        results.append(check(
-            "Command report has status",
-            first.get("status") in ("executed", "failed"),
-            f"status={first.get('status')}",
-        ))
-
-    results.append(check(
-        "Events received (player_join/quit/etc)",
-        len(st["events"]) >= 0,
-        f"events={len(st['events'])}",
-    ))
-
-    print(f"\n{'='*60}", flush=True)
-    passed = sum(results)
-    total = len(results)
-    print(f"Results: {passed}/{total} passed", flush=True)
-
-    if not all(results):
-        print("\nFull state dump:", flush=True)
+    platform = body.get("platform") or {}
+    caps = platform.get("capabilities") or {}
+    acks = acks_by_id(st)
+    checks = [
+        ("sync received", st["sync_count"] >= 2, st["sync_count"]),
+        ("platform.game = minecraft", platform.get("game") == "minecraft", platform.get("game")),
+        ("platform.plugin names the plugin", str(platform.get("plugin", "")).startswith("FluteMCLink/"), platform.get("plugin")),
+        ("capabilities.actions has raw", "raw" in caps.get("actions", []), caps.get("actions")),
+        ("capabilities.menu is the chest renderer", (caps.get("menu") or {}).get("max_items_per_page") == 45, caps.get("menu")),
+        ("full player list", body.get("full") is True and isinstance(body.get("players"), list), body.get("full")),
+        ("metrics.tps", isinstance((body.get("metrics") or {}).get("tps"), (int, float)), body.get("metrics")),
+        ("requests are signed, none refused", st["signed_requests"] > 0 and st["bad_signatures"] == 0,
+         (st["signed_requests"], st["bad_signatures"])),
+        ("raw command acked done with its claim token", acks.get(1, {}).get("status") == "done"
+         and acks.get(1, {}).get("claim_token") == "c1", acks.get(1)),
+        ("action acked done", acks.get(2, {}).get("status") == "done", acks.get(2)),
+        ("unknown action acked failed: unsupported_action", acks.get(3, {}).get("status") == "failed"
+         and acks.get(3, {}).get("reason") == "unsupported_action", acks.get(3)),
+    ]
+    ok = True
+    for name, passed, detail in checks:
+        print(f"[{'PASS' if passed else 'FAIL'}] {name} — {detail}", flush=True)
+        ok = ok and passed
+    if not ok:
         print(json.dumps(st, indent=2, default=str), flush=True)
         sys.exit(1)
-
     print("All checks passed!", flush=True)
 
 

@@ -5,6 +5,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.BanList;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
@@ -58,10 +59,18 @@ class ActionExecutorTest {
             default -> null;
         });
         ConsoleCommandSender console = proxy(ConsoleCommandSender.class, (p, m, a) -> null);
+        PlayerProfile profile = proxy(com.destroystokyo.paper.profile.PlayerProfile.class, (pp, m, a) -> m.getName().equals("getName") ? "Notch" : null);
         BanList<?> bans = proxy(BanList.class, (p, m, a) -> {
-            calls.add("banlist." + m.getName() + ":" + (a == null ? "" : ((PlayerProfile) a[0]).getName()
-                    + (a.length > 1 ? "|" + a[1] + "|" + (a[2] != null) : "")));
+            calls.add("banlist." + m.getName() + ":" + ((PlayerProfile) a[0]).getName());
             return null;
+        });
+        OfflinePlayer offline = proxy(OfflinePlayer.class, (p, m, a) -> switch (m.getName()) {
+            case "ban" -> {
+                calls.add("offline.ban:" + a[0] + "|" + (a[1] != null) + "|" + a[2]);
+                yield null;
+            }
+            case "getPlayerProfile" -> profile;
+            default -> null;
         });
         Server server = proxy(Server.class, (p, m, a) -> switch (m.getName()) {
             case "getLogger" -> Logger.getLogger("fake");
@@ -77,7 +86,7 @@ class ActionExecutorTest {
                 yield 1;
             }
             case "getBanList" -> bans;
-            case "createPlayerProfile" -> proxy(PlayerProfile.class, (pp, mm, aa) -> mm.getName().equals("getName") ? a[1] : null);
+            case "getOfflinePlayer" -> offline;
             default -> null;
         });
         if (Bukkit.getServer() == null) Bukkit.setServer(server);
@@ -182,9 +191,10 @@ class ActionExecutorTest {
 
     @Test
     void banFallsBackToTheVanillaBanList() {
-        assertTrue(run(ex, action("ban.apply", Map.of("reason", "Grief", "duration", 3600))).ok());
+        ActionExecutor.Result r = run(ex, action("ban.apply", Map.of("reason", "Grief", "duration", 3600)));
+        assertTrue(r.ok(), r.reason());
         assertTrue(run(ex, action("ban.lift", Map.of())).ok());
-        assertEquals(List.of("banlist.addBan:Notch|Grief|true", "player.kick:Grief", "banlist.pardon:Notch"), calls);
+        assertEquals(List.of("offline.ban:Grief|true|Flute", "player.kick:Grief", "banlist.pardon:Notch"), calls);
     }
 
     @Test

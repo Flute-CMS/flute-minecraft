@@ -83,8 +83,7 @@ public final class Messages {
         if (template == null) {
             return Component.text("[missing-message:" + key + "]");
         }
-        String expanded = expand(template, placeholders);
-        return render(expanded);
+        return render(expand(template, placeholders), isMini(template));
     }
 
     public Component get(String key) {
@@ -98,18 +97,22 @@ public final class Messages {
     }
 
     private String expand(String template, Map<String, String> placeholders) {
-        String out = template.replace("{prefix}", prefix);
+        // A MiniMessage template can't contain legacy '&' codes: hand it the prefix as MiniMessage.
+        String p = isMini(template) ? MINI.serialize(LEGACY.deserialize(prefix)) : prefix;
+        String out = template.replace("{prefix}", p);
         for (Map.Entry<String, String> e : placeholders.entrySet()) {
             out = out.replace("{" + e.getKey() + "}", e.getValue());
         }
         return out;
     }
 
-    private static Component render(String raw) {
-        // If the string contains MiniMessage tags, render via MiniMessage;
-        // otherwise fall back to legacy-colour serialisation. MiniMessage is
-        // tag-based so the detection is a cheap heuristic.
-        if (raw.indexOf('<') >= 0 && raw.indexOf('>') > raw.indexOf('<')) {
+    private static boolean isMini(String s) {
+        return s.indexOf('<') >= 0 && s.indexOf('>') > s.indexOf('<');
+    }
+
+    /** The template decides the syntax (tags → MiniMessage, else legacy), never the substituted values. */
+    private static Component render(String raw, boolean mini) {
+        if (mini) {
             try {
                 return MINI.deserialize(raw);
             } catch (RuntimeException ignored) {

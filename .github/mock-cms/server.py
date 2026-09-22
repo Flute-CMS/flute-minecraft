@@ -1,8 +1,12 @@
 """
-Mock Flute CMS server for integration testing.
+Mock Flute site implementing the Game Link API v1 subset FluteMCLink uses
+(see app/Core/Api/GameLink/PROTOCOL.md in the Flute CMS repository).
 
-Implements all 5 FluteMCLink protocol endpoints and records every request
-for later assertion by the test harness. State is exposed via GET /test/*.
+Endpoints under /api/v1/link: sync, commands/ack, events, accounts/link,
+accounts/login-url, players/{type}:{value}, menu, menu/action. Responses use the
+{data, meta, errors} envelope. Bearer token auth; when the plugin sends
+X-Flute-Timestamp/X-Flute-Signature they are verified (REQUIRE_SIGNATURE makes them mandatory).
+Every request is recorded; state is exposed at GET /test/state and /test/health.
 """
 
 import hashlib
@@ -12,157 +16,134 @@ import sys
 import time
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from threading import Lock
+from urllib.parse import urlsplit, parse_qs
 
-SERVER_ID = 1
-TOKEN = "test-token-1234567890abcdef"
+TOKEN = "flute_srv_" + "0123456789abcdef" * 3
+REQUIRE_SIGNATURE = True
+BASE = "/api/v1/link"
 
 state_lock = Lock()
 state = {
     "sync_count": 0,
     "last_sync_body": None,
-    "commands_reported": [],
-    "link_requests": [],
-    "ban_reports": [],
+    "acks": [],
     "events": [],
+    "link_requests": [],
+    "signed_requests": 0,
+    "bad_signatures": 0,
     "pending_commands": [
-        {
-            "id": 1,
-            "player_uuid": None,
-            "player_name": None,
-            "command": "say FluteMCLink sync test passed!",
-            "require_online": False,
-        },
-        {
-            "id": 2,
-            "player_uuid": None,
-            "player_name": None,
-            "command": "say Command queue works!",
-            "require_online": False,
-        },
-    ],
-    "pending_announcements": [
-        {"id": 100, "type": "broadcast", "message": "&aMock CMS broadcast test"},
+        {"id": 1, "claim_token": "c1", "kind": "raw", "command": "say FluteMCLink sync test passed!",
+         "action": None, "args": {}, "player": None, "require_online": False, "delay": 0,
+         "expires_at": None, "attempt": 1},
+        {"id": 2, "claim_token": "c2", "kind": "action", "command": None, "action": "message.broadcast",
+         "args": {"text": "Command queue works!"}, "player": None, "require_online": False, "delay": 0,
+         "expires_at": None, "attempt": 1},
+        {"id": 3, "claim_token": "c3", "kind": "action", "command": None, "action": "teleport.somewhere",
+         "args": {}, "player": None, "require_online": False, "delay": 0, "expires_at": None, "attempt": 1},
     ],
 }
 
+MENU = {"id": "root", "type": "page", "label": "Menu", "label_short": "Menu", "items": [
+    {"id": "core.profile", "type": "page", "label": "Profile", "label_short": "Profile", "icon": "user", "items": [
+        {"id": "core.profile.login", "type": "button", "label": "Sign in", "label_short": "Sign in",
+         "icon": "key", "disabled": False, "action": {"type": "link_action"}}]},
+]}
 
-def verify_auth(headers, body_bytes):
-    sid = headers.get("X-Server-Id")
-    tok = headers.get("X-Server-Token")
-    if str(SERVER_ID) != sid or TOKEN != tok:
+
+def envelope(data):
+    return {"data": data, "meta": {}, "errors": []}
+
+
+def error(code, message):
+    return {"data": None, "meta": {}, "errors": [{"code": code, "message": message}]}
+
+
+def signature_ok(method, target, headers, body_bytes):
+    ts, sig = headers.get("X-Flute-Timestamp"), headers.get("X-Flute-Signature")
+    if not ts and not sig:
+        return not REQUIRE_SIGNATURE
+    if not ts or not sig or abs(int(time.time() * 1000) - int(ts)) > 60_000:
         return False
-    sig = headers.get("X-Server-Signature")
-    if sig:
-        expected = hmac.new(
-            TOKEN.encode(), body_bytes, hashlib.sha256
-        ).hexdigest()
-        if not hmac.compare_digest(expected, sig):
-            return False
-    return True
+    key = hashlib.sha256(TOKEN.encode()).hexdigest().encode()
+    message = f"{ts}\n{method}\n{target}\n{hashlib.sha256(body_bytes).hexdigest()}".encode()
+    expected = "sha256=" + hmac.new(key, message, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, sig)
 
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print(f"[mock-cms] {fmt % args}", flush=True)
 
-    def do_POST(self):
-        length = int(self.headers.get("Content-Length", 0))
-        body_bytes = self.rfile.read(length)
-
-        if not verify_auth(self.headers, body_bytes):
-            self.send_response(401)
-            self.end_headers()
-            self.wfile.write(b'{"error":"unauthorized"}')
-            return
-
-        body = json.loads(body_bytes) if body_bytes else {}
-        path = self.path
-
-        if path == f"/api/minecraft/servers/{SERVER_ID}/sync":
-            self.handle_sync(body)
-        elif path == f"/api/minecraft/servers/{SERVER_ID}/commands/executed":
-            self.handle_commands_executed(body)
-        elif path == f"/api/minecraft/servers/{SERVER_ID}/link":
-            self.handle_link(body)
-        elif path == f"/api/minecraft/servers/{SERVER_ID}/ban":
-            self.handle_ban(body)
-        elif path == f"/api/minecraft/servers/{SERVER_ID}/event":
-            self.handle_event(body)
-        else:
-            self.send_response(404)
-            self.end_headers()
-            self.wfile.write(b'{"error":"not found"}')
-
     def do_GET(self):
         if self.path == "/test/state":
-            self.json_response(200, state)
-        elif self.path == "/test/health":
-            self.json_response(200, {"status": "ok"})
-        else:
-            self.send_response(404)
-            self.end_headers()
+            with state_lock:
+                return self.reply(200, state)
+        if self.path == "/test/health":
+            return self.reply(200, {"status": "ok"})
+        self.route("GET", b"")
 
-    def handle_sync(self, body):
+    def do_POST(self):
+        self.route("POST", self.rfile.read(int(self.headers.get("Content-Length", 0))))
+
+    def route(self, method, body_bytes):
+        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+            return self.reply(401, error("unauthorized", "Unknown token."))
+        if not signature_ok(method, self.path, self.headers, body_bytes):
+            with state_lock:
+                state["bad_signatures"] += 1
+            return self.reply(401, error("invalid_signature", "Bad signature."))
+        if self.headers.get("X-Flute-Signature"):
+            with state_lock:
+                state["signed_requests"] += 1
+
+        body = json.loads(body_bytes) if body_bytes else {}
+        url = urlsplit(self.path)
+        path = url.path[len(BASE):] if url.path.startswith(BASE) else None
+
+        if method == "POST" and path == "/sync":
+            return self.sync(body)
+        if method == "POST" and path == "/commands/ack":
+            return self.ack(body.get("acks", []))
+        if method == "POST" and path == "/events":
+            with state_lock:
+                state["events"].extend(body.get("events", []))
+            return self.reply(200, envelope({"accepted": len(body.get("events", []))}))
+        if method == "POST" and path == "/accounts/link":
+            with state_lock:
+                state["link_requests"].append(body)
+            if body.get("code", "").upper() == "VALID123":
+                return self.reply(200, envelope({"user_id": 5, "name": "testplayer42", "linked": True}))
+            return self.reply(422, error("link_code_invalid", "Code unknown or expired."))
+        if method == "POST" and path == "/accounts/login-url":
+            return self.reply(200, envelope({"url": "http://mock/link/login/abc", "expires_at": "2030-01-01T00:00:00+00:00"}))
+        if method == "GET" and path and path.startswith("/players/"):
+            return self.reply(200, envelope({"linked": True, "user_id": 5, "balance": 12.5, "currency": "FC"}))
+        if method == "GET" and path == "/menu":
+            ident = parse_qs(url.query).get("identity", [""])[0]
+            return self.reply(200, envelope({"enabled": True, "version": "v1", "root": MENU, "identity": ident}))
+        if method == "POST" and path == "/menu/action":
+            return self.reply(200, envelope({"result": "ok", "message": "Done", "refresh": False,
+                                             "open_url": {"url": "http://mock/link/login/abc", "mode": "hint"}}))
+        self.reply(404, error("not_found", "No such endpoint."))
+
+    def sync(self, body):
         with state_lock:
             state["sync_count"] += 1
             state["last_sync_body"] = body
-            cmds = list(state["pending_commands"])
-            state["pending_commands"] = []
-            anns = list(state["pending_announcements"])
-            state["pending_announcements"] = []
+            state["acks"].extend(body.get("acks", []))
+            cmds, state["pending_commands"] = state["pending_commands"], []
+        self.reply(200, envelope({
+            "server_id": 1, "server_time": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
+            "next_sync": 5, "maintenance": False, "commands": cmds, "data": {},
+            "menu_enabled": True, "menu_version": "v1",
+        }))
 
-        resp = {
-            "status": "ok",
-            "timestamp": int(time.time()),
-            "commands": cmds,
-            "balance_updates": {},
-            "kicks": {},
-            "announcements": anns,
-            "vote_goal": {
-                "current": 42,
-                "target": 100,
-                "reward": "Diamond Helmet",
-                "period": "monthly",
-                "resets_at": int(time.time()) + 86400,
-            },
-            "next_sync": 30,
-            "maintenance": False,
-        }
-        self.json_response(200, resp)
-
-    def handle_commands_executed(self, body):
+    def ack(self, acks):
         with state_lock:
-            items = body.get("items", [])
-            state["commands_reported"].extend(items)
-        self.json_response(200, {"status": "ok"})
+            state["acks"].extend(acks)
+        self.reply(200, envelope({"results": [{"id": a.get("id"), "status": a.get("status")} for a in acks]}))
 
-    def handle_link(self, body):
-        with state_lock:
-            state["link_requests"].append(body)
-        code = body.get("code", "")
-        if code == "VALID-1234":
-            self.json_response(200, {
-                "status": "ok",
-                "website_user": "testplayer42",
-                "message": "Linked successfully.",
-            })
-        else:
-            self.json_response(200, {
-                "status": "error",
-                "message": "Invalid or expired code.",
-            })
-
-    def handle_ban(self, body):
-        with state_lock:
-            state["ban_reports"].append(body)
-        self.json_response(200, {"status": "ok"})
-
-    def handle_event(self, body):
-        with state_lock:
-            state["events"].append(body)
-        self.json_response(200, {"status": "ok"})
-
-    def json_response(self, code, data):
+    def reply(self, code, data):
         payload = json.dumps(data).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -173,6 +154,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8888
-    server = HTTPServer(("0.0.0.0", port), Handler)
     print(f"[mock-cms] listening on :{port}", flush=True)
-    server.serve_forever()
+    HTTPServer(("0.0.0.0", port), Handler).serve_forever()

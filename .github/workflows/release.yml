@@ -94,17 +94,16 @@ jobs:
             ### Compatibility
             | | Supported |
             |---|---|
-            | **Minecraft** | 1.20 — 1.21.5 |
-            | **Server** | Paper, Purpur, Pufferfish, Folia* |
+            | **Minecraft** | 1.20.4 — 1.21.5 |
+            | **Server** | Paper, Purpur, Pufferfish |
             | **Hybrid** | Mohist, Magma, Arclight, Banner |
             | **Java** | 17, 21 |
 
             ### Installation
             1. Drop `FluteMCLink-${{ steps.version.outputs.version }}.jar` into `plugins/`
             2. Restart the server
-            3. Run `/flutelink setup <url> <server-id> <token>`
+            3. Run `/flutelink setup <site-url> <token>`
 
-            > *Folia: runs but uses BukkitScheduler; full regional scheduler support is planned.
 
       - name: Publish to Modrinth
         if: env.MODRINTH_TOKEN != ''

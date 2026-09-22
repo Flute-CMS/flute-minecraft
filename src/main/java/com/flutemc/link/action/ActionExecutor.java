@@ -83,7 +83,7 @@ public final class ActionExecutor {
                 return CompletableFuture.completedFuture(Result.failed("unsupported_action"));
             }
             return action(c);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | java.time.DateTimeException e) {
             return CompletableFuture.completedFuture(Result.failed("invalid_args"));
         } catch (RuntimeException e) {
             return CompletableFuture.completedFuture(Result.failed(e.getClass().getSimpleName() + ": " + e.getMessage()));
@@ -171,7 +171,8 @@ public final class ActionExecutor {
             return;
         }
         Date expires = seconds > 0 ? Date.from(Instant.now().plus(Duration.ofSeconds(seconds))) : null;
-        profileBans().addBan(Bukkit.createPlayerProfile(uuid, name), reason.isEmpty() ? null : reason, expires, "Flute");
+        // the server's own profile type: Paper rejects profiles made by Bukkit.createPlayerProfile here
+        Bukkit.getOfflinePlayer(uuid).ban(reason.isEmpty() ? null : reason, expires, "Flute");
     }
 
     private void unban(UUID uuid, String name) {
@@ -179,11 +180,8 @@ public final class ActionExecutor {
             raw("litebans:unban " + name);
             return;
         }
-        profileBans().pardon(Bukkit.createPlayerProfile(uuid, name));
-    }
-
-    private static BanList<PlayerProfile> profileBans() {
-        return Bukkit.getBanList(BanList.Type.PROFILE);
+        BanList<PlayerProfile> bans = Bukkit.getBanList(BanList.Type.PROFILE);
+        bans.pardon(Bukkit.getOfflinePlayer(uuid).getPlayerProfile());
     }
 
     // ---- helpers ---------------------------------------------------------

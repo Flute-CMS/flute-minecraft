@@ -6,7 +6,7 @@ import java.util.Map;
 
 /**
  * Extension point: let 3rd-party plugins attach arbitrary per-player fields
- * to the sync payload under {@code players[].data.<namespace>}.
+ * to the sync payload under {@code players[].extra.<namespace>}.
  *
  * <p>Contributors are called on the <b>main server thread</b>, just before
  * each sync cycle's snapshot is serialised. They should return cheap,
@@ -21,7 +21,7 @@ public interface DataContributor {
 
     /**
      * Unique namespace — the returned map is serialised under
-     * {@code players[].data.<namespace>} in the sync payload. Must be a
+     * {@code players[].extra.<namespace>} in the sync payload. Must be a
      * valid JSON key and SHOULD follow reverse-DNS to avoid collisions
      * (e.g. {@code "com.example.ranks"}).
      */

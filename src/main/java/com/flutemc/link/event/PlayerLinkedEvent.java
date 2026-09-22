@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Fired on the main thread once the CMS confirms a player successfully
  * linked their in-game account to a website account via
- * {@code /flutelink link <code>}.
+ * {@code /link <code>} (or {@code /flutelink link <code>}).
  *
  * <p>Plugins can use this to grant rewards, log to DB, announce, etc.
  */

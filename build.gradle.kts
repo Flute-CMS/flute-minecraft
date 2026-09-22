@@ -9,7 +9,7 @@ plugins {
 group = "com.flutemc"
 version = "1.1.0"
 
-// Toolchain 21, bytecode release 17 → jar runs on any Paper 1.20.1+ server
+// Toolchain 21, bytecode release 17 → jar runs on any Paper 1.20.4+ server
 // using Java 17 or Java 21 alike.
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(21))
@@ -108,10 +108,10 @@ modrinth {
     versionName.set("FluteMC Link " + project.version)
     uploadFile.set(tasks.shadowJar)
     gameVersions.set(listOf(
-        "1.20", "1.20.1", "1.20.2", "1.20.3", "1.20.4", "1.20.5", "1.20.6",
+        "1.20.4", "1.20.5", "1.20.6",
         "1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5"
     ))
-    loaders.set(listOf("paper", "purpur", "folia"))
+    loaders.set(listOf("paper", "purpur"))
     changelog.set(modrinthChangelogProp.ifBlank {
         "See https://github.com/Flute-CMS/FluteLink/releases for the " +
                 "full changelog."

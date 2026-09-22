@@ -63,28 +63,20 @@ jobs:
           cp build/libs/FluteMCLink-*.jar server-data/plugins/
           cat > server-data/plugins/FluteMCLink/config.yml <<'EOF'
           web-url: "http://host.docker.internal:8888"
-          token: "test-token-1234567890abcdef"
-          server-id: 1
-          sync-interval: 5
+          token: "flute_srv_0123456789abcdef0123456789abcdef0123456789abcdef"
+          sign-requests: true
           commands-per-tick: 10
           http:
             connect-timeout: 5
             read-timeout: 5
             call-timeout: 10
           persistent-queue: true
-          hmac-enabled: true
-          max-queue-size: 1000
-          placeholder-style: curly
           integrations:
             economy: false
             luckperms: false
             skinsrestorer: false
             litebans: false
             essentials: false
-          metrics-enabled: true
-          push-chat-events: false
-          push-bans: true
-          track-playtime: true
           debug: true
           EOF
           chmod -R 777 server-data/plugins
@@ -147,7 +139,7 @@ jobs:
             echo "$LOGS" | tail -60
             exit 1
           fi
-          if echo "$LOGS" | grep -q "services started"; then
+          if echo "$LOGS" | grep -q "linked to http"; then
             echo "OK: services started (connected to mock CMS)"
           else
             echo "WARN: services may not have started — checking sync..."
@@ -232,7 +224,7 @@ jobs:
 
           echo ""
           echo "=== Checking sync operation ==="
-          if echo "$LOGS" | grep -q "services started"; then
+          if echo "$LOGS" | grep -q "linked to http"; then
             echo "PASS: services started successfully"
           else
             echo "FAIL: services did not start"
@@ -241,7 +233,7 @@ jobs:
 
           echo ""
           echo "=== Checking debug output ==="
-          echo "$LOGS" | grep -c "POST /api/minecraft" || echo "0 API calls logged"
+          echo "$LOGS" | grep -c "POST /api/v1/link" || echo "0 API calls logged"
 
           if [ $ERRORS -ne 0 ]; then
             echo ""

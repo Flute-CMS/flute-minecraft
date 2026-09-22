@@ -29,6 +29,7 @@ import java.util.Optional;
  * — per-player —
  *   %flutelink_balance%                    Vault balance of the viewer
  *   %flutelink_groups%                     comma-separated LuckPerms groups
+ *   %flutelink_site_balance%               site balance (when a site module sends data.site_balances)
  *
  * — vote goal (empty strings when no active goal) —
  *   %flutelink_vote_goal_current%          integer
