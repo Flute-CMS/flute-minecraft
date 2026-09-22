@@ -23,8 +23,15 @@ sign-requests: false
 # 30–60 s otherwise); there is nothing to tune here.
 
 commands-per-tick: 5         # max commands executed per server tick.
-persistent-queue: true       # keep waiting commands, unsent acks and the 24 h dedupe list in queue.json.
+persistent-queue: true       # keep delayed commands, unsent acks and the 24 h dedupe list in queue.json.
 max-queue-size: 10000        # commands kept locally at most; extra ones stay on the site.
+
+# Raw console commands sent by the site (kind: raw). false = structured actions only.
+raw-commands:
+  allowed: true
+  # Commands the site may never run: a rule matches the whole command or its first words,
+  # case-insensitive, "/" and "namespace:" ignored (minecraft:stop = stop).
+  blacklist: [stop, restart, reload, rl, op, deop, plugman, flutelink]
 
 http:
   connect-timeout: 10        # seconds.

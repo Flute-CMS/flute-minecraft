@@ -42,8 +42,10 @@ joining under their name.)
 
 1. `/flutelink status` — is the last sync OK and is the action listed under `actions`? An action not listed
    (e.g. `group.add` without LuckPerms) is acked `failed: unsupported_action`.
-2. `/flutelink queue` — commands waiting for their player: `require_online` commands, and
-   `message.player` / `message.title` / `notify.player`, wait until the player joins.
+2. Commands for an offline player are acked `deferred` and stay on the site (not in `/flutelink queue`); the
+   site re-delivers them at the sync that follows the player's join. `require_online` commands and
+   `message.player` / `message.title` / `notify.player` behave this way.
+   A `raw` command refused by `raw-commands.blacklist` logs `refused by raw-commands.blacklist`.
 3. Console warnings `command #N … failed: <reason>` show the result; `Unknown command` means the console
    rejected a `raw` command.
 4. Commands past `expires_at` are acked `failed: expired` and never run.

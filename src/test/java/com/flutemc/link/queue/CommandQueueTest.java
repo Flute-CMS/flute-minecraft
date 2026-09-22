@@ -11,7 +11,7 @@ import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Delivery rules of PROTOCOL.md §4.1 on the plugin side: ack statuses, defer, dedupe, delay, expiry. */
+/** Delivery rules of PROTOCOL.md §4.1 on the plugin side: ack statuses, deferral without a local copy, dedupe, delay, expiry. */
 class CommandQueueTest {
 
     private static final Logger LOG = Logger.getLogger("test");
@@ -122,48 +122,75 @@ class CommandQueueTest {
     }
 
     @Test
-    void offlinePlayerIsDeferredOnceAndKeptUntilTheJoin() {
+    void offlinePlayerIsDeferredAndNotKeptLocally() {
         CommandQueue q = new CommandQueue(100, null, LOG);
         q.offer(online(9), NOW);
 
         assertTrue(q.takeReady(NOW, 10, c -> false).isEmpty());
-        assertTrue(q.takeReady(NOW + 1000, 10, c -> false).isEmpty());
-        assertEquals(List.of(new CommandQueue.Ack(9, "t", "deferred", "player_offline", 60)), q.pendingAcks(100),
-                "one deferred ack, not one per tick");
-        assertEquals(1, q.waitingForJoin());
+        assertEquals(List.of(new CommandQueue.Ack(9, "t", "deferred", "player_offline", null)), q.pendingAcks(100),
+                "require_online: no retry_in, the site re-delivers it at the join-triggered sync");
+        assertEquals(Map.of("id", 9L, "claim_token", "t", "status", "deferred", "reason", "player_offline"),
+                q.pendingAcks(100).get(0).toWire());
+        assertEquals(0, q.size(), "no local copy");
         q.confirmAcks(q.pendingAcks(100));
 
-        List<LinkCommand> ready = q.takeReady(NOW + 60_000, 10, c -> true);   // player joined
-        assertEquals(1, ready.size());
-        q.complete(ready.get(0), true, null, NOW + 60_000);
-        assertEquals("done", q.pendingAcks(100).get(0).status());
+        assertTrue(q.takeReady(NOW + 60_000, 10, c -> true).isEmpty(), "the join alone runs nothing");
+        assertTrue(q.pendingAcks(100).isEmpty());
     }
 
     @Test
-    void redeliveryOfAWaitingCommandIsDeferredAgainWithTheNewToken() {
+    void joinSyncRedeliversAndItRunsOnce() {
+        CommandQueue q = new CommandQueue(100, null, LOG);
+        q.offer(online(9), NOW);
+        q.takeReady(NOW, 10, c -> false);                 // offline -> deferred, dropped
+        q.confirmAcks(q.pendingAcks(100));
+
+        LinkCommand again = online(9);                     // early sync after the join: the site offers it again
+        again.claimToken = "t2";
+        assertTrue(q.offer(again, NOW + 2000));
+        List<LinkCommand> ready = q.takeReady(NOW + 2000, 10, c -> true);
+        assertEquals(1, ready.size());
+        q.complete(ready.get(0), true, null, NOW + 2000);
+        assertEquals(List.of(new CommandQueue.Ack(9, "t2", "done", null, null)), q.pendingAcks(100));
+        q.confirmAcks(q.pendingAcks(100));
+
+        LinkCommand third = online(9);                     // lost ack -> re-delivered: done, not run again
+        third.claimToken = "t3";
+        assertFalse(q.offer(third, NOW + 3000));
+        assertTrue(q.takeReady(NOW + 3000, 10, c -> true).isEmpty());
+        assertEquals(List.of(new CommandQueue.Ack(9, "t3", "done", null, null)), q.pendingAcks(100));
+    }
+
+    @Test
+    void commandCancelledOnTheSiteWhileThePlayerWasAwayNeverRuns() {
         CommandQueue q = new CommandQueue(100, null, LOG);
         q.offer(online(9), NOW);
         q.takeReady(NOW, 10, c -> false);
         q.confirmAcks(q.pendingAcks(100));
-
-        LinkCommand again = online(9);
-        again.claimToken = "t2";
-        assertFalse(q.offer(again, NOW));
-        assertEquals(List.of(new CommandQueue.Ack(9, "t2", "deferred", "player_offline", 60)), q.pendingAcks(100));
-        assertEquals(Map.of("id", 9L, "claim_token", "t2", "status", "deferred", "reason", "player_offline", "retry_in", 60),
-                q.pendingAcks(100).get(0).toWire());
-        assertEquals(1, q.waitingForJoin());
+        // The admin cancels #9 on the site: it is never offered again. The player joins.
+        for (long t = NOW; t < NOW + 10_000; t += 1000) assertTrue(q.takeReady(t, 10, c -> true).isEmpty());
+        assertFalse(q.wasExecuted(9));
     }
 
     @Test
-    void actionThatFindsItsPlayerGoneIsDeferredNotFailed() {
+    void actionThatFindsItsPlayerGoneIsDeferredWithARetryHint() {
         CommandQueue q = new CommandQueue(100, null, LOG);
         q.offer(raw(11, "t"), NOW);
         LinkCommand c = q.takeReady(NOW, 10, x -> true).get(0);
         q.defer(c);
-        assertEquals("deferred", q.pendingAcks(100).get(0).status());
-        assertEquals(1, q.size());
-        assertTrue(c.requireOnline());
+        assertEquals(List.of(new CommandQueue.Ack(11, "t", "deferred", "player_offline", CommandQueue.DEFER_RETRY_SECONDS)),
+                q.pendingAcks(100), "no require_online: the site can't see the player is needed, hold it a while");
+        assertEquals(0, q.size());
+    }
+
+    @Test
+    void localCommandWaitsForItsPlayer() {
+        CommandQueue q = new CommandQueue(100, null, LOG);
+        q.offer(new LinkCommand(-1, LinkCommand.RAW, "say hi", null, null, UUID1, "Notch", true, NOW, 0), NOW);
+        assertTrue(q.takeReady(NOW, 10, c -> false).isEmpty());
+        assertEquals(1, q.waitingForJoin());
+        assertEquals(1, q.takeReady(NOW + 1000, 10, c -> true).size());
+        assertTrue(q.pendingAcks(100).isEmpty());
     }
 
     @Test
@@ -172,8 +199,8 @@ class CommandQueueTest {
         q.offer(online(9), NOW);
         q.takeReady(NOW, 10, c -> false);                 // deferred
         List<CommandQueue.Ack> sent = q.pendingAcks(100);
-        LinkCommand c = q.takeReady(NOW, 10, x -> true).get(0);
-        q.complete(c, true, null, NOW);                    // done while the deferred ack was in flight
+        q.offer(online(9), NOW);                           // re-delivered while the deferred ack was in flight
+        q.complete(q.takeReady(NOW, 10, x -> true).get(0), true, null, NOW);
         q.confirmAcks(sent);
         assertEquals("done", q.pendingAcks(100).get(0).status());
     }
@@ -200,21 +227,29 @@ class CommandQueueTest {
     void stateSurvivesARestart(@TempDir Path dir) {
         Path file = dir.resolve("queue.json");
         CommandQueue q = new CommandQueue(100, file, LOG);
-        q.offer(online(9), NOW);
-        q.takeReady(NOW, 10, c -> false);                  // waiting + deferred ack
         q.offer(raw(1, "a"), NOW);
-        q.complete(q.takeReady(NOW, 10, c -> c.id() == 1).get(0), true, null, NOW);
+        q.complete(q.takeReady(NOW, 10, c -> true).get(0), true, null, NOW);
+        q.offer(online(9), NOW);
         q.save();
 
         CommandQueue restored = new CommandQueue(100, file, LOG);
         restored.load();
         assertEquals(1, restored.size());
-        assertEquals(1, restored.waitingForJoin());
-        assertEquals(2, restored.pendingAcks(100).size());
+        assertEquals(1, restored.pendingAcks(100).size());
         assertTrue(restored.wasExecuted(1));
         LinkCommand back = restored.takeReady(NOW, 10, c -> true).get(0);
         assertEquals("Notch", back.playerName());
         assertEquals("x", back.args().get("text"));
+    }
+
+    @Test
+    void siteCommandParkedByAnOlderVersionIsDroppedOnLoad(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("queue.json");
+        java.nio.file.Files.writeString(file, "{\"pending\":[{\"id\":9,\"claimToken\":\"t\",\"kind\":\"raw\","
+                + "\"command\":\"say x\",\"requireOnline\":true,\"waitingForJoin\":true}],\"executed\":{},\"acks\":[]}");
+        CommandQueue restored = new CommandQueue(100, file, LOG);
+        restored.load();
+        assertEquals(0, restored.size(), "the site re-delivers it if it is still wanted");
     }
 
     @Test

@@ -22,8 +22,10 @@ otherwise).
 | Key | Default | Meaning |
 |---|---|---|
 | `commands-per-tick` | `5` | Commands executed per server tick (min 1). |
-| `persistent-queue` | `true` | Keep waiting commands, unsent acks and the 24 h dedupe list in `plugins/FluteMCLink/queue.json`. Turn off only if you accept re-running or losing commands after a crash. |
+| `persistent-queue` | `true` | Keep delayed commands, unsent acks and the 24 h dedupe list in `plugins/FluteMCLink/queue.json`. Turn off only if you accept re-running or losing commands after a crash. |
 | `max-queue-size` | `10000` | Commands held locally (min 100). When full, new ones are not taken and the site re-offers them later. |
+| `raw-commands.allowed` | `true` | Run `kind: raw` console commands from the site. `false` = structured actions only (`raw` acked `failed: unsupported_action`). |
+| `raw-commands.blacklist` | `[stop, restart, reload, rl, op, deop, plugman, flutelink]` | Commands the site may never run (acked `failed: invalid_args`). A rule matches the whole command or its first words, case-insensitive; `/` and `namespace:` are ignored (`minecraft:stop` = `stop`). |
 | `http.connect-timeout` | `10` | Seconds. |
 | `http.read-timeout` | `15` | Seconds. |
 | `http.call-timeout` | `20` | Seconds, whole request. |

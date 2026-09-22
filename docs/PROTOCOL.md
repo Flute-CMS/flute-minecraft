@@ -86,12 +86,16 @@ Nothing in core sends these; a site module may add them (`LINK_SYNC_CONTRIBUTOR`
 - Commands are parsed from `sync.commands` into a local queue and run on the main thread,
   `commands-per-tick` per tick.
 - `delay` is honoured; after `expires_at` a command is acked `failed: expired` without running.
-- `require_online` with the player away → ack `deferred` (`player_offline`, `retry_in: 60`) once; the command
-  stays in the local queue and runs when the player joins. The same happens for actions that need an online
-  player (`message.player`, `message.title`, `notify.player`) even without `require_online`.
+- `require_online` with the player away → ack `deferred` (`player_offline`, no `retry_in`) and the command is
+  dropped locally: the site stays the source of truth. A join (or quit) triggers one early sync ~1 s later; the
+  site sees the player in `players` and re-delivers the command, so one cancelled or expired on the site
+  meanwhile never runs. Actions that need an online player (`message.player`, `message.title`,
+  `notify.player`) without `require_online` are deferred the same way with `retry_in: 60` (the site cannot
+  see they need the player). Only local `FluteLinkAPI#queueCommand` commands wait in the queue for their player.
+  Since 1.1.0 the plugin keeps no local copy of deferred site commands; copies parked by older versions are
+  dropped from `queue.json` on load.
 - Ids executed successfully are remembered for 24 h; a re-delivered id is acked `done` without running
-  again. A re-delivered id still in the queue gets its new `claim_token` (and, while it waits for its player,
-  another `deferred` ack). An action for a player without a Minecraft identity fails `invalid_args`.
+  again. A re-delivered id still in the queue (waiting for its `delay`) gets its new `claim_token`. An action for a player without a Minecraft identity fails `invalid_args`.
 - Queue, unsent acks and the dedupe list are saved to `plugins/FluteMCLink/queue.json` after every change
   (`persistent-queue`).
 

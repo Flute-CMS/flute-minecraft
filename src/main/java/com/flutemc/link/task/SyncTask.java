@@ -42,6 +42,7 @@ public final class SyncTask {
     private final VoteGoalCache voteGoals;
     private final SiteDataCache siteData;
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean earlyQueued = new AtomicBoolean(false);
 
     private volatile BukkitTask scheduled;
     private volatile boolean stopped;
@@ -77,6 +78,18 @@ public final class SyncTask {
     public CompletableFuture<Boolean> syncNow() {
         return CompletableFuture.supplyAsync(() -> cycle() >= 0,
                 r -> Bukkit.getScheduler().runTaskAsynchronously(plugin, r));
+    }
+
+    /**
+     * Join / quit: one extra sync ~1 s later, however many players come and go meanwhile — the site
+     * then sees the new online list and re-delivers {@code require_online} commands at once.
+     */
+    public void requestEarlySync() {
+        if (stopped || !earlyQueued.compareAndSet(false, true)) return;
+        Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, () -> {
+            earlyQueued.set(false);
+            if (cycle() < 0) requestEarlySync();   // a sync was in flight (maybe snapshotted before the join)
+        }, 20L);
     }
 
     private void schedule(long seconds) {

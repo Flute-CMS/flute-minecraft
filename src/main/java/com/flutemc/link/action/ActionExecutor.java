@@ -51,15 +51,21 @@ public final class ActionExecutor {
     private final LuckPermsBridge luckPerms;
     private final boolean liteBans;
     private final Consumer<UUID> menuRefresh;
+    private final boolean allowRaw;
+    private final List<String> blacklist;
 
     /**
      * @param economy     null when Vault economy is unavailable
      * @param luckPerms   null when LuckPerms is unavailable
      * @param liteBans    route bans through LiteBans commands instead of the vanilla ban list
      * @param menuRefresh drops cached menus; receives null for "everyone"
+     * @param allowRaw    run {@code kind: raw} console commands from the site at all
+     * @param blacklist   commands the site may never run (see {@link #findBlocked})
      */
     public ActionExecutor(EconomyBridge economy, LuckPermsBridge luckPerms, boolean liteBans,
-                          Consumer<UUID> menuRefresh) {
+                          Consumer<UUID> menuRefresh, boolean allowRaw, List<String> blacklist) {
+        this.allowRaw = allowRaw;
+        this.blacklist = blacklist;
         this.economy = economy;
         this.luckPerms = luckPerms;
         this.liteBans = liteBans;
@@ -78,7 +84,16 @@ public final class ActionExecutor {
 
     public CompletableFuture<Result> execute(LinkCommand c) {
         try {
-            if (LinkCommand.RAW.equals(c.kind())) return done(raw(c.command()));
+            if (LinkCommand.RAW.equals(c.kind())) {
+                if (!allowRaw) return done(Result.failed("unsupported_action"));
+                String rule = findBlocked(c.command(), blacklist);
+                if (rule != null) {
+                    java.util.logging.Logger.getLogger("FluteMCLink").warning("command " + c.describe()
+                            + " refused by raw-commands.blacklist ('" + rule + "')");
+                    return done(Result.failed("invalid_args"));
+                }
+                return done(raw(c.command()));
+            }
             if (!LinkCommand.ACTION.equals(c.kind()) || c.action() == null) {
                 return CompletableFuture.completedFuture(Result.failed("unsupported_action"));
             }
@@ -155,6 +170,25 @@ public final class ActionExecutor {
             }
             default -> { return done(Result.failed("unsupported_action")); }
         }
+    }
+
+    /**
+     * First blacklist rule matching the command, or null. Case-insensitive; a leading {@code /} and a
+     * {@code namespace:} prefix are ignored ({@code minecraft:stop} is {@code stop}); a rule matches the
+     * whole command or its first words ({@code plugman} blocks {@code plugman unload X}).
+     */
+    static String findBlocked(String command, List<String> blacklist) {
+        if (command == null) return null;
+        String line = String.join(" ", command.trim().toLowerCase(java.util.Locale.ROOT).split("\\s+"));
+        if (line.startsWith("/")) line = line.substring(1);
+        int space = line.indexOf(' ');
+        int colon = line.indexOf(':');
+        if (colon >= 0 && (space < 0 || colon < space)) line = line.substring(colon + 1);
+        for (String r : blacklist) {
+            String rule = r == null ? "" : r.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!rule.isEmpty() && (line.equals(rule) || line.startsWith(rule + " "))) return rule;
+        }
+        return null;
     }
 
     private Result raw(String command) {

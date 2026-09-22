@@ -11,27 +11,25 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.plugin.Plugin;
 
 import java.util.Map;
 
 /**
  * Join / quit (and opt-in chat) → {@code player.join}, {@code player.quit}, {@code player.chat}
- * events, plus an early sync so the site sees the new online list at once — online-only
- * commands for a joining player arrive without waiting for {@code next_sync}.
+ * events, plus a debounced early sync so the site sees the new online list at once — online-only
+ * commands for a joining player (deferred while they were away) arrive without waiting for
+ * {@code next_sync}.
  */
 public final class PlayerListener implements Listener {
 
-    private final Plugin plugin;
     private final SyncTask syncTask;
     private final EventBuffer events;
     private final PlaytimeTracker playtime;
     private final MenuService menus;
     private final boolean pushChat;
 
-    public PlayerListener(Plugin plugin, SyncTask syncTask, EventBuffer events, PlaytimeTracker playtime,
+    public PlayerListener(SyncTask syncTask, EventBuffer events, PlaytimeTracker playtime,
                           MenuService menus, boolean pushChat) {
-        this.plugin = plugin;
         this.syncTask = syncTask;
         this.events = events;
         this.playtime = playtime;
@@ -44,7 +42,7 @@ public final class PlayerListener implements Listener {
         Player p = event.getPlayer();
         playtime.markJoin(p);
         events.add("player.join", p.getUniqueId(), p.getName(), Map.of());
-        plugin.getServer().getScheduler().runTaskLater(plugin, syncTask::syncNow, 20L);
+        syncTask.requestEarlySync();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -54,7 +52,7 @@ public final class PlayerListener implements Listener {
         playtime.markQuit(p);
         if (menus != null) menus.invalidate(p.getUniqueId());
         events.add("player.quit", p.getUniqueId(), p.getName(), Map.of("session_seconds", session));
-        plugin.getServer().getScheduler().runTaskLater(plugin, syncTask::syncNow, 20L);
+        syncTask.requestEarlySync();
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

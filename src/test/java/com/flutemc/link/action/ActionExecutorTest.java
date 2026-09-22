@@ -108,13 +108,33 @@ class ActionExecutorTest {
     }
 
     private final AtomicReference<UUID> refreshed = new AtomicReference<>();
-    private final ActionExecutor ex = new ActionExecutor(null, null, false, refreshed::set);
+    private final ActionExecutor ex = new ActionExecutor(null, null, false, refreshed::set, true,
+            com.flutemc.link.config.PluginConfig.DEFAULT_BLACKLIST);
 
     @Test
     void rawRunsOnTheConsole() {
         LinkCommand c = new LinkCommand(1, LinkCommand.RAW, "lp user Notch parent add vip", null, null, null, null, false, 0, 0);
         assertTrue(run(ex, c).ok());
         assertEquals(List.of("dispatch:lp user Notch parent add vip"), calls);
+    }
+
+    @Test
+    void blacklistedRawCommandIsRefusedWithoutRunning() {
+        for (String line : List.of("stop", "/STOP", "minecraft:stop", "plugman unload Foo", "op  Notch", "flutelink setup x y")) {
+            LinkCommand c = new LinkCommand(1, LinkCommand.RAW, line, null, null, null, null, false, 0, 0);
+            assertEquals(ActionExecutor.Result.failed("invalid_args"), run(ex, c), line);
+        }
+        assertTrue(calls.isEmpty());
+        assertNull(ActionExecutor.findBlocked("stopwatch start", com.flutemc.link.config.PluginConfig.DEFAULT_BLACKLIST));
+        assertNull(ActionExecutor.findBlocked("lp user Notch parent add op", com.flutemc.link.config.PluginConfig.DEFAULT_BLACKLIST));
+    }
+
+    @Test
+    void rawCanBeSwitchedOff() {
+        ActionExecutor off = new ActionExecutor(null, null, false, u -> { }, false, List.of());
+        LinkCommand c = new LinkCommand(1, LinkCommand.RAW, "say hi", null, null, null, null, false, 0, 0);
+        assertEquals(ActionExecutor.Result.failed("unsupported_action"), run(off, c));
+        assertTrue(calls.isEmpty());
     }
 
     @Test
@@ -179,7 +199,7 @@ class ActionExecutorTest {
 
     @Test
     void banGoesThroughLiteBansWhenPresent() {
-        ActionExecutor lb = new ActionExecutor(null, null, true, u -> { });
+        ActionExecutor lb = new ActionExecutor(null, null, true, u -> { }, true, List.of());
         assertTrue(run(lb, action("ban.apply", Map.of("reason", "Cheating\nagain", "duration", 86400))).ok());
         assertTrue(run(lb, action("ban.apply", Map.of("reason", "Forever", "duration", 0))).ok());
         assertTrue(run(lb, action("ban.lift", Map.of())).ok());

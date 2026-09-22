@@ -137,7 +137,8 @@ public final class FluteMCLink extends JavaPlugin {
         this.eventBuffer = new EventBuffer(getLogger());
         this.menuService = config.menuEnabled() ? new MenuService(this, apiClient, true) : null;
         this.actionExecutor = new ActionExecutor(economyBridge, luckPermsBridge, liteBans,
-                uuid -> { if (menuService != null) menuService.invalidate(uuid); });
+                uuid -> { if (menuService != null) menuService.invalidate(uuid); },
+                config.allowRaw(), config.commandBlacklist());
 
         ServerInfoService info = new ServerInfoService(getDescription().getVersion(),
                 actionExecutor.supportedActions(), menuService != null,
@@ -153,7 +154,7 @@ public final class FluteMCLink extends JavaPlugin {
         ApiClient api = apiClient;
         this.eventFlushTask = Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> events.flush(api), 100L, 100L);
 
-        listen(new PlayerListener(this, syncTask, eventBuffer, playtimeTracker, menuService, config.pushChatEvents()));
+        listen(new PlayerListener(syncTask, eventBuffer, playtimeTracker, menuService, config.pushChatEvents()));
         if (config.pushVotes()) {
             VoteListener votes = VoteListener.register(this, eventBuffer);
             if (votes != null) {

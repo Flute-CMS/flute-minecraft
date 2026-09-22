@@ -41,7 +41,7 @@ A successful `/link` fires `PlayerLinkedEvent` ([API](API.md)) and drops the pla
 | `setup <site-url> <token>` | Validates the URL (`http(s)://`) and token (`flute_srv_` + 48 lowercase hex), writes them to `config.yml`, reloads and runs a test sync. |
 | `status` | Configured, `web-url`, `sign-requests`, site server id, last sync (age + error code), maintenance, menu on/off, queue size, reported actions. |
 | `sync` | Runs a sync now and prints the result (`✔ Connected (site server #N)` or the error code). |
-| `queue` | Local queue: commands held, how many wait for their player, unsent acks. |
+| `queue` | Local queue: commands held, how many local API commands wait for their player, unsent acks. |
 | `reload` | Re-reads `config.yml` and `messages.yml`, restarts all services. |
 
 `/flutelink` with no or an unknown argument prints help. Tab completion lists only what the sender may use.

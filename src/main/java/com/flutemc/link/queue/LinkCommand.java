@@ -31,7 +31,7 @@ public final class LinkCommand {
     long notBefore;
     /** Epoch millis, 0 = never. */
     long expiresAt;
-    /** The player was offline; a {@code deferred} ack was sent and we wait for the join. */
+    /** Local command only: its player is offline and it waits here for the join. */
     boolean waitingForJoin;
 
     private static final Gson GSON = new Gson();
