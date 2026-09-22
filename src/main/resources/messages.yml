@@ -8,69 +8,63 @@
 # Any key missing from this file falls back to the default baked into the
 # plugin jar, so partial overrides are safe.
 
-prefix: "&7[&bFluteLink&7]&r "
+prefix: "&7[&bFlute&7]&r "
 
-# Shared
 common:
   no-permission: "{prefix}&cYou don't have permission to run this."
-  player-only:   "{prefix}&cThis command can only be used by players."
-  unavailable:   "{prefix}&cPlugin is not configured yet — ask an operator."
+  player-only:   "{prefix}&cOnly players can use this."
+  unavailable:   "{prefix}&cThe plugin is not configured yet — ask an operator."
+  offline-mode:  "{prefix}&cYour account has no Mojang id (offline mode), so it can't be linked to the website."
+  not-linked:    "{prefix}&eYour game account isn't linked yet. Get a code on the website (profile → Settings → Integrations) and type &f/link <code>&e."
+  rate-limited:  "{prefix}&cToo many attempts — wait a minute and try again."
+  site-error:    "{prefix}&cThe website didn't answer: &7{reason}"
 
-# /flutelink status + /flutelink help
 help:
-  admin: "{prefix}&7Admin: &f/flutelink <setup|status|sync|queue|reload>"
-  player: "{prefix}&7Player: &f/flutelink link <code> &7| &f/flutelink login"
+  admin:  "{prefix}&7Admin: &f/flutelink <setup|status|sync|queue|reload>"
+  player: "{prefix}&7Player: &f/link <code> &7| &f/login &7| &f/balance &7| &f/menu"
+
+link:
+  usage:          "{prefix}&eUsage: /link <code> &7— get the code on the website: profile → Settings → Integrations."
+  ok:             "{prefix}&a✔ Linked to &f{website-user}&a."
+  invalid-code:   "{prefix}&cThat code is wrong, expired or already used. Get a new one on the website."
+  already-linked: "{prefix}&cThis game account is already linked to another website account."
 
 login:
-  ok: "{prefix}<gray>Your website account: <aqua><underlined><click:open_url:'{url}'><hover:show_text:'One-time link, valid {minutes} minutes'>click here to sign in</hover></click></underlined><gray> — or copy: <dark_gray>{url}"
-  failed: "{prefix}&cCould not get a sign-in link: &7{reason}"
+  ok: "{prefix}<gray>Your website account: <aqua><underlined><click:open_url:'{url}'><hover:show_text:'One-time link, valid {minutes} min'>click here to sign in</hover></click></underlined><gray> — valid {minutes} min."
+
+balance:
+  ok: "{prefix}&7Website balance: &a{balance} {currency}"
+
+menu:
+  disabled:      "{prefix}&cThe menu is switched off on this server."
+  error:         "{prefix}&c{reason}"
+  open-url:      "{prefix}<gray>Open: <aqua><underlined><click:open_url:'{url}'>{url}</click></underlined>"
+  back:          "&e← Back"
+  prev:          "&e← Previous page"
+  next:          "&eNext page →"
+  close:         "&cClose"
+  confirm-title: "Are you sure?"
+  confirm:       "&a✔ Confirm"
+  cancel:        "&c✖ Cancel"
 
 status:
-  header:            "{prefix}&b— FluteMCLink status —"
-  configured:        "&7Configured: {value}"
-  web-url:           "&7Web URL: &f{value}"
-  server-id:         "&7Server id: &f{value}"
-  sync-interval:     "&7Sync interval: &f{value}s"
-  hmac:              "&7HMAC: {value}"
-  persistent-queue:  "&7Persistent queue: {value}"
-  economy:           "&7Economy bridge: {value}"
-  luckperms:         "&7LuckPerms bridge: {value}"
-  skinsrestorer:     "&7SkinsRestorer bridge: {value}"
-  litebans:          "&7LiteBans bridge: {value}"
-  essentials:        "&7EssentialsX bridge: {value}"
-  last-sync-ok:      "&7Last sync OK: {value}"
-  last-sync:         "&7Last sync: &f{value}"
-  maintenance:       "&7Maintenance: {value}"
-  queue:             "&7Pending commands: &f{value}"
+  header: "{prefix}&b— FluteMCLink status —"
+  row:    "&7{key}: &f{value}"
 
-# /flutelink setup
 setup:
-  usage:         "{prefix}&eUsage: /flutelink setup <url> <server-id> <token>"
-  bad-url:       "{prefix}&cURL must start with http:// or https://"
-  bad-server-id: "{prefix}&cserver-id must be a positive integer."
-  bad-token:     "{prefix}&cToken looks too short — expected at least 16 chars."
-  writing:       "{prefix}&7Config written, verifying connection..."
-  ok:            "{prefix}&a✔ Connection OK — syncing every {interval}s."
-  failed:        "{prefix}&c✘ Probe failed. Check URL, server-id, token and CMS logs."
+  usage:     "{prefix}&eUsage: /flutelink setup <site-url> <token>"
+  bad-url:   "{prefix}&cThe URL must start with http:// or https://"
+  bad-token: "{prefix}&cThe token must look like flute_srv_ followed by 48 hex characters (Admin → Servers → Flute Link)."
+  writing:   "{prefix}&7Saved, checking the connection…"
+  failed:    "{prefix}&c✘ Connection failed: &f{reason}&c. Check the URL, the token and the signature setting."
 
-# /flutelink sync
 sync:
-  forcing:       "{prefix}&7Forcing sync..."
-  in-flight:     "{prefix}&e⋯ sync already in flight, skipped."
-  ok:            "{prefix}&a✔ sync complete."
-  failed:        "{prefix}&c✘ sync failed: {reason}"
+  forcing:   "{prefix}&7Syncing…"
+  in-flight: "{prefix}&e⋯ a sync is already running."
+  ok:        "{prefix}&a✔ Connected (site server #{server})."
 
-# /flutelink queue
 queue:
-  size:          "{prefix}&bPending: &f{count}"
+  size: "{prefix}&bQueued: &f{count} &7({waiting} waiting for their player), &f{acks} &7unsent ack(s)"
 
-# /flutelink reload
 reload:
-  ok:            "{prefix}&a✔ Reloaded."
-
-# /flutelink link
-link:
-  usage:         "{prefix}&eUsage: /flutelink link <code>"
-  code-too-short: "{prefix}&cLink code looks too short."
-  ok:            "{prefix}&a✔ Linked to &f{website-user}&a."
-  failed:        "{prefix}&c✘ Link failed: &f{reason}"
+  ok: "{prefix}&a✔ Reloaded."

@@ -1,10 +1,10 @@
 package com.flutemc.link.listener;
 
-import com.flutemc.link.api.ApiClient;
-import com.flutemc.link.api.dto.EventRequest;
+import com.flutemc.link.menu.MenuService;
+import com.flutemc.link.service.EventBuffer;
 import com.flutemc.link.service.PlaytimeTracker;
 import com.flutemc.link.task.SyncTask;
-import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -13,78 +13,54 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.logging.Level;
 
 /**
- * Bridges player lifecycle events (join / quit / chat) to the CMS and nudges
- * the sync task so the online-player list stays fresh.
+ * Join / quit (and opt-in chat) → {@code player.join}, {@code player.quit}, {@code player.chat}
+ * events, plus an early sync so the site sees the new online list at once — online-only
+ * commands for a joining player arrive without waiting for {@code next_sync}.
  */
 public final class PlayerListener implements Listener {
 
     private final Plugin plugin;
     private final SyncTask syncTask;
-    private final ApiClient api;
+    private final EventBuffer events;
     private final PlaytimeTracker playtime;
+    private final MenuService menus;
     private final boolean pushChat;
 
-    public PlayerListener(Plugin plugin, SyncTask syncTask, ApiClient api,
-                          PlaytimeTracker playtime, boolean pushChat) {
+    public PlayerListener(Plugin plugin, SyncTask syncTask, EventBuffer events, PlaytimeTracker playtime,
+                          MenuService menus, boolean pushChat) {
         this.plugin = plugin;
         this.syncTask = syncTask;
-        this.api = api;
+        this.events = events;
         this.playtime = playtime;
+        this.menus = menus;
         this.pushChat = pushChat;
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        playtime.markJoin(event.getPlayer());
-        scheduleFastSync();
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("ip", event.getPlayer().getAddress() == null
-                ? null
-                : event.getPlayer().getAddress().getAddress().getHostAddress());
-        sendEvent("player_join", event.getPlayer().getUniqueId().toString(),
-                event.getPlayer().getName(), data);
+        Player p = event.getPlayer();
+        playtime.markJoin(p);
+        events.add("player.join", p.getUniqueId(), p.getName(), Map.of());
+        plugin.getServer().getScheduler().runTaskLater(plugin, syncTask::syncNow, 20L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
-        long session = playtime.sessionMillis(event.getPlayer().getUniqueId());
-        playtime.markQuit(event.getPlayer());
-        scheduleFastSync();
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("session_seconds", session / 1000L);
-        sendEvent("player_quit", event.getPlayer().getUniqueId().toString(),
-                event.getPlayer().getName(), data);
+        Player p = event.getPlayer();
+        long session = playtime.sessionMillis(p.getUniqueId()) / 1000L;
+        playtime.markQuit(p);
+        if (menus != null) menus.invalidate(p.getUniqueId());
+        events.add("player.quit", p.getUniqueId(), p.getName(), Map.of("session_seconds", session));
+        plugin.getServer().getScheduler().runTaskLater(plugin, syncTask::syncNow, 20L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onChat(AsyncPlayerChatEvent event) {
         if (!pushChat) return;
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("message", event.getMessage());
-        sendEvent("player_chat", event.getPlayer().getUniqueId().toString(),
-                event.getPlayer().getName(), data);
-    }
-
-    private void scheduleFastSync() {
-        plugin.getServer().getScheduler().runTaskLater(plugin, syncTask::syncNow, 1L);
-    }
-
-    private void sendEvent(String type, String uuid, String name, Map<String, Object> data) {
-        EventRequest req = new EventRequest(type, uuid, name, data);
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            try {
-                api.sendEvent(req);
-            } catch (RuntimeException e) {
-                plugin.getLogger().log(Level.FINE,
-                        "[FluteMCLink] event dispatch failed: " + e.getMessage());
-            }
-        });
+        Player p = event.getPlayer();
+        events.add("player.chat", p.getUniqueId(), p.getName(), Map.of("message", event.getMessage()));
     }
 }

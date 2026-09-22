@@ -36,10 +36,10 @@ public final class EssentialsBridge {
                 userIsJailed = userClass.getMethod("isJailed");
                 userGetMuteTimeout = userClass.getMethod("getMuteTimeout");
                 ok = true;
-                log.info("[FluteMCLink] EssentialsX bridge wired up.");
+                log.info("EssentialsX bridge wired up.");
             }
         } catch (Throwable t) {
-            log.warning("[FluteMCLink] failed to initialise EssentialsX bridge: " + t.getMessage());
+            log.warning("failed to initialise EssentialsX bridge: " + t.getMessage());
         }
         this.enabled = ok;
     }
@@ -60,7 +60,7 @@ public final class EssentialsBridge {
             }
             return new ModState(muted, jailed, muteExpiry);
         } catch (ReflectiveOperationException e) {
-            log.fine("[FluteMCLink] Essentials stateFor failed: " + e.getMessage());
+            log.fine("Essentials stateFor failed: " + e.getMessage());
             return ModState.NONE;
         }
     }

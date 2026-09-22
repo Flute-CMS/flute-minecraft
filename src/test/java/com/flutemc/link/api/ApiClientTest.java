@@ -1,12 +1,9 @@
 package com.flutemc.link.api;
 
-import com.flutemc.link.api.dto.LinkRequest;
-import com.flutemc.link.api.dto.LinkResponse;
-import com.flutemc.link.api.dto.ReportRequest;
-import com.flutemc.link.api.dto.SyncRequest;
-import com.flutemc.link.api.dto.SyncResponse;
 import com.flutemc.link.config.PluginConfig;
-import com.flutemc.link.util.HmacSigner;
+import com.flutemc.link.util.LinkSigner;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -14,131 +11,149 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
+import java.util.Map;
+import java.util.UUID;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * End-to-end checks of {@link ApiClient} against a local mock HTTP server —
- * verifies URL, headers, HMAC signature and JSON shape of every outbound call.
- */
+/** Transport of the Game Link API: paths, Bearer auth, signature, envelope and error codes. */
 class ApiClientTest {
 
+    private static final String TOKEN = "flute_srv_" + "ab".repeat(24);
+    private static final UUID NOTCH = UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5");
+
     private MockWebServer server;
-    private ApiClient api;
-    private static final String TOKEN = "test-token-1234567890";
 
     @BeforeEach
     void setUp() throws Exception {
         server = new MockWebServer();
         server.start();
-
-        PluginConfig cfg = new PluginConfig.Builder()
-                .webUrl(server.url("").toString().replaceAll("/$", ""))
-                .token(TOKEN)
-                .serverId(7)
-                .hmacEnabled(true)
-                .connectTimeoutSeconds(5)
-                .readTimeoutSeconds(5)
-                .callTimeoutSeconds(10)
-                .build();
-        api = new ApiClient(cfg, Logger.getLogger("ApiClientTest"), "FluteMCLink/test");
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        api.shutdown();
         server.shutdown();
     }
 
-    @Test
-    void syncSendsSignedPostAndParsesResponse() throws Exception {
-        server.enqueue(new MockResponse()
-                .setResponseCode(200)
-                .setHeader("Content-Type", "application/json")
-                .setBody("""
-                        {
-                          "status": "ok",
-                          "timestamp": 1710000000,
-                          "commands": [
-                            { "id": 42, "command": "say hello" }
-                          ]
-                        }
-                        """));
+    private ApiClient client(String prefix, boolean sign) {
+        PluginConfig cfg = new PluginConfig.Builder()
+                .webUrl(server.url(prefix).toString().replaceAll("/$", ""))
+                .token(TOKEN)
+                .signRequests(sign)
+                .connectTimeoutSeconds(5).readTimeoutSeconds(5).callTimeoutSeconds(10)
+                .build();
+        return new ApiClient(cfg, Logger.getLogger("test"), "FluteMCLink/test");
+    }
 
-        SyncRequest req = new SyncRequest(
-                7, 1, 100, 20.0, 512, 2048, 3600L, true,
-                Collections.emptyList(), "1.0.0", "TestPaper/1.20.6");
-        SyncResponse resp = api.sync(req);
-
-        assertTrue(resp.isOk());
-        assertEquals(1, resp.commands().size());
-        assertEquals(42, resp.commands().get(0).id());
-
-        RecordedRequest rr = server.takeRequest(5, TimeUnit.SECONDS);
-        assertNotNull(rr);
-        assertEquals("POST", rr.getMethod());
-        assertEquals("/api/minecraft/servers/7/sync", rr.getPath());
-        assertEquals(TOKEN, rr.getHeader("X-Server-Token"));
-        assertEquals("7", rr.getHeader("X-Server-Id"));
-
-        String body = rr.getBody().readUtf8();
-        String expectedSig = HmacSigner.sign(body, TOKEN);
-        assertEquals(expectedSig, rr.getHeader("X-Server-Signature"),
-                "HMAC signature must match hex(hmac_sha256(body, token))");
+    private void reply(int status, String body) {
+        server.enqueue(new MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body));
     }
 
     @Test
-    void nonSuccessfulHttpStatusThrowsApiException() {
-        server.enqueue(new MockResponse().setResponseCode(401).setBody("no"));
-        SyncRequest req = new SyncRequest(7, 0, 0, 20.0, 0, 0, 0L, false,
-                Collections.emptyList(), "1.0.0", "x");
-        ApiException e = assertThrows(ApiException.class, () -> api.sync(req));
-        assertEquals(401, e.httpCode());
+    void syncUsesBearerTokenAndUnwrapsTheEnvelope() throws Exception {
+        reply(200, "{\"data\": {\"server_id\": 3, \"next_sync\": 5, \"commands\": []}, \"meta\": {}, \"errors\": []}");
+        JsonObject data = client("/", false).sync(Map.of("full", true));
+
+        assertEquals(3, data.get("server_id").getAsInt());
+        RecordedRequest req = server.takeRequest();
+        assertEquals("POST", req.getMethod());
+        assertEquals("/api/v1/link/sync", req.getPath());
+        assertEquals("Bearer " + TOKEN, req.getHeader("Authorization"));
+        assertNull(req.getHeader("X-Server-Id"));
+        assertNull(req.getHeader("X-Flute-Signature"), "unsigned unless configured");
+        assertTrue(JsonParser.parseString(req.getBody().readUtf8()).getAsJsonObject().get("full").getAsBoolean());
     }
 
     @Test
-    void reportExecutedPostsItems() throws Exception {
-        server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
-        api.reportExecuted(new ReportRequest(List.of(
-                ReportRequest.Item.executed(1),
-                ReportRequest.Item.failed(2, "player_offline"))));
+    void signedRequestCarriesAVerifiableSignatureOverPathAndQuery() throws Exception {
+        reply(200, "{\"data\": {\"enabled\": true, \"version\": \"v\", \"root\": null}, \"meta\": {}, \"errors\": []}");
+        client("/sub/", true).menu(NOTCH, "Notch", "ru");
 
-        RecordedRequest rr = server.takeRequest(5, TimeUnit.SECONDS);
-        assertNotNull(rr);
-        assertEquals("/api/minecraft/servers/7/commands/executed", rr.getPath());
-        String body = rr.getBody().readUtf8();
-        assertTrue(body.contains("\"id\":1"));
-        assertTrue(body.contains("\"status\":\"executed\""));
-        assertTrue(body.contains("\"reason\":\"player_offline\""));
+        RecordedRequest req = server.takeRequest();
+        String target = req.getPath();
+        assertTrue(target.startsWith("/sub/api/v1/link/menu?identity=minecraft"), target);
+        assertTrue(target.contains("&locale=ru"), target);
+        String ts = req.getHeader("X-Flute-Timestamp");
+        assertNotNull(ts);
+        assertEquals(LinkSigner.sign(TOKEN, ts, "GET", target, new byte[0]), req.getHeader("X-Flute-Signature"));
+        assertTrue(req.getHeader("X-Flute-Signature").matches("sha256=[0-9a-f]{64}"));
     }
 
     @Test
-    void linkReturnsWebsiteUser() throws Exception {
-        server.enqueue(new MockResponse().setResponseCode(200).setBody("""
-                { "status": "ok", "website_user": "Steve42" }
-                """));
-        LinkResponse resp = api.link(new LinkRequest("uuid", "Steve", "CODE-1234"));
-        assertTrue(resp.isOk());
-        assertEquals("Steve42", resp.websiteUser());
+    void signedPostHashesTheExactBodyBytes() throws Exception {
+        reply(200, "{\"data\": {\"results\": []}, \"meta\": {}, \"errors\": []}");
+        client("/", true).ack(List.of(Map.of("id", 1, "claim_token", "c", "status", "done")));
 
-        RecordedRequest rr = server.takeRequest(5, TimeUnit.SECONDS);
-        assertEquals("/api/minecraft/servers/7/link", rr.getPath());
+        RecordedRequest req = server.takeRequest();
+        byte[] body = req.getBody().readByteArray();
+        assertEquals(LinkSigner.sign(TOKEN, req.getHeader("X-Flute-Timestamp"), "POST", "/api/v1/link/commands/ack", body),
+                req.getHeader("X-Flute-Signature"));
     }
 
     @Test
-    void pingReturnsTrueForSuccessfulProbe() {
-        server.enqueue(new MockResponse().setResponseCode(200).setBody("""
-                {"status":"ok"}"""));
-        assertTrue(api.ping());
+    void errorsCarryTheProtocolCode() {
+        reply(422, "{\"data\": null, \"meta\": {}, \"errors\": [{\"code\": \"link_code_invalid\", \"message\": \"Code expired\"}]}");
+        ApiException e = assertThrows(ApiException.class, () -> client("/", false).link(NOTCH, "Notch", "AAAA1111"));
+        assertEquals("link_code_invalid", e.code());
+        assertEquals(422, e.httpStatus());
+        assertEquals("Code expired", e.getMessage());
+        assertFalse(e.retryable());
     }
 
     @Test
-    void pingReturnsFalseForFailedProbe() {
-        server.enqueue(new MockResponse().setResponseCode(500));
-        assertFalse(api.ping());
+    void rateLimitIsRetryableAndHonoursRetryAfter() {
+        server.enqueue(new MockResponse().setResponseCode(429).setHeader("Retry-After", "17")
+                .setBody("{\"data\": null, \"errors\": [{\"code\": \"too_many_requests\", \"message\": \"slow down\"}]}"));
+        ApiException e = assertThrows(ApiException.class, () -> client("/", false).sync(Map.of()));
+        assertEquals("too_many_requests", e.code());
+        assertTrue(e.retryable());
+        assertEquals(17, e.retryAfterSeconds());
+    }
+
+    @Test
+    void nonJsonServerErrorIsRetryable() {
+        reply(502, "<html>Bad gateway</html>");
+        ApiException e = assertThrows(ApiException.class, () -> client("/", false).sync(Map.of()));
+        assertEquals("server_error", e.code());
+        assertTrue(e.retryable());
+    }
+
+    @Test
+    void chargeSendsTheIdempotencyKey() throws Exception {
+        reply(200, "{\"data\": {\"charged\": 49.9, \"balance\": 70.6, \"currency\": \"RUB\"}, \"meta\": {}, \"errors\": []}");
+        JsonObject d = client("/", false).charge(NOTCH, 49.9, "Case", "order-1", "key-1");
+        assertEquals(70.6, d.get("balance").getAsDouble());
+        RecordedRequest req = server.takeRequest();
+        assertEquals("/api/v1/link/balance/charge", req.getPath());
+        assertEquals("key-1", req.getHeader("Idempotency-Key"));
+        JsonObject body = JsonParser.parseString(req.getBody().readUtf8()).getAsJsonObject();
+        assertEquals("minecraft", body.getAsJsonObject("identity").get("type").getAsString());
+        assertEquals(NOTCH.toString(), body.getAsJsonObject("identity").get("value").getAsString());
+    }
+
+    @Test
+    void playerCardUsesTheCompactIdentityInThePath() throws Exception {
+        reply(200, "{\"data\": {\"linked\": false, \"user_id\": null}, \"meta\": {}, \"errors\": []}");
+        client("/", false).player(NOTCH);
+        assertEquals("/api/v1/link/players/minecraft:" + NOTCH, server.takeRequest().getPath());
+    }
+
+    @Test
+    void menuActionPostsItemAndPayload() throws Exception {
+        reply(200, "{\"data\": {\"result\": \"ok\"}, \"meta\": {}, \"errors\": []}");
+        client("/", false).menuAction(NOTCH, "shop.buy.vip30", Map.of("confirmed", true, "request_id", "r1"));
+        JsonObject body = JsonParser.parseString(server.takeRequest().getBody().readUtf8()).getAsJsonObject();
+        assertEquals("shop.buy.vip30", body.get("item_id").getAsString());
+        assertTrue(body.getAsJsonObject("payload").get("confirmed").getAsBoolean());
+        assertEquals("r1", body.getAsJsonObject("payload").get("request_id").getAsString());
+    }
+
+    @Test
+    void offlineModeUuidsAreNotSupported() {
+        assertTrue(Identity.isSupported(NOTCH));
+        UUID offline = UUID.nameUUIDFromBytes("OfflinePlayer:Notch".getBytes());
+        assertFalse(Identity.isSupported(offline));
     }
 }

@@ -1,75 +1,60 @@
 # =========================================================
-# FluteMC Link — configuration
+# FluteMC Link — configuration (Flute Game Link API v1)
 # =========================================================
+#
+# Quickest setup, from the console:
+#   /flutelink setup https://your-site.example flute_srv_<48 hex>
+# The token is in the Flute admin: Servers → your server → "Flute Link".
 
-# Base URL of the Flute CMS website (no trailing slash).
-# Example: https://example.com
+# Site URL (no trailing slash; a sub-directory install is fine).
 web-url: ""
 
-# Server token issued by the CMS admin panel (servers.token).
+# Per-server token (flute_srv_…). It identifies the server — no server id needed.
 token: ""
 
-# Internal server id on the CMS side (servers.id). 0 = not configured.
-server-id: 0
+# Sign every request with HMAC-SHA256 (X-Flute-Timestamp + X-Flute-Signature).
+# Turn it on together with "Require signature" for this server in the admin.
+sign-requests: false
 
 # =========================================================
-# Networking
+# Delivery
 # =========================================================
+# The sync interval is set by the site (next_sync: 5–10 s while commands wait,
+# 30–60 s otherwise); there is nothing to tune here.
 
-sync-interval: 30            # seconds between sync cycles (min 5).
-commands-per-tick: 5         # max queued commands executed per server tick.
+commands-per-tick: 5         # max commands executed per server tick.
+persistent-queue: true       # keep waiting commands, unsent acks and the 24 h dedupe list in queue.json.
+max-queue-size: 10000        # commands kept locally at most; extra ones stay on the site.
 
 http:
   connect-timeout: 10        # seconds.
   read-timeout: 15
   call-timeout: 20
 
-persistent-queue: true       # keep queue.json on disk to survive restarts.
-hmac-enabled: true           # sign request bodies with HMAC-SHA256.
-max-queue-size: 10000        # in-memory ceiling — excess is dropped.
+# =========================================================
+# In-game menu (/menu, alias /flute) — rendered as a chest GUI
+# =========================================================
+menu:
+  enabled: true              # the site can also switch it off per server.
 
 # =========================================================
-# Endpoint paths (migration knob)
+# Events sent to the site (/link/events)
 # =========================================================
-#
-# Override these to point the plugin at an existing CMS that uses a
-# different URL layout (AzLink-style, custom backend, …).
-# "{id}" is replaced by the configured server-id at request time.
-#
-api-paths:
-  sync:              "/api/minecraft/servers/{id}/sync"
-  commands-executed: "/api/minecraft/servers/{id}/commands/executed"
-  link:              "/api/minecraft/servers/{id}/link"
-  ban:               "/api/minecraft/servers/{id}/ban"
-  event:             "/api/minecraft/servers/{id}/event"
-
-# Placeholder wrapper recognised in CMS-sent command strings.
-#   curly   — {player}, {uuid}   (default, matches Tebex)
-#   percent — %player%, %uuid%   (matches AzLink / PlaceholderAPI)
-placeholder-style: curly
+events:
+  chat: false                # player.chat — verbose on busy servers.
+  bans: true                 # ban.issued / ban.lifted (LiteBans; vanilla kick-on-ban otherwise).
+  votes: true                # vote (NuVotifier).
 
 # =========================================================
-# Integrations (auto-detected; flags below gate attachment)
+# Integrations (auto-detected; set false to ignore a plugin)
 # =========================================================
-
 integrations:
-  economy: true              # Vault economy bridge
-  luckperms: true            # LuckPerms group sync
-  skinsrestorer: true        # SkinsRestorer texture capture
-  litebans: true             # LiteBans detection (bridge to /ban endpoint)
-  essentials: true           # EssentialsX mute/jail state
+  economy: true              # Vault — economy.deposit / economy.withdraw
+  luckperms: true            # LuckPerms — group.add / group.remove, groups in sync
+  litebans: true             # LiteBans — ban.apply / ban.lift + ban events
+  skinsrestorer: true        # SkinsRestorer — skin texture in players[].extra
+  essentials: true           # EssentialsX — mute / jail state in players[].extra
 
-# =========================================================
-# Feature flags
-# =========================================================
+track-playtime: true         # playtime ticks in players[].extra
 
-metrics-enabled: true        # TPS/RAM/players in sync payload.
-push-chat-events: false      # forward chat via /event (verbose on busy servers).
-push-bans: true              # push local bans via /ban.
-track-playtime: true         # include PLAY_ONE_MINUTE in snapshots.
-
-# =========================================================
-# Misc
-# =========================================================
-
-debug: false                 # verbose logging of every request / response.
+debug: false                 # log every request / response.

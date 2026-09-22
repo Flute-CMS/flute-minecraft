@@ -5,22 +5,36 @@ api-version: '1.20'
 load: POSTWORLD
 author: FluteCMS
 website: https://flute-cms.com
-description: Bridge between Flute CMS and a Minecraft server — player sync, command queue, metrics and shop fulfillment.
-softdepend: [PlaceholderAPI, Vault, LuckPerms, Votifier]
+description: Flute Game Link for Minecraft — command delivery, account linking, web-driven menu, events.
+softdepend: [PlaceholderAPI, Vault, LuckPerms, LiteBans, Votifier, Essentials, SkinsRestorer]
+# No command-level permissions on purpose: a gated command is hidden by the client, so
+# players would get "unknown command" instead of the linking flow. Handlers check
+# flutelink.link / flutelink.admin themselves.
 commands:
   flutelink:
-    description: Manage FluteMC Link integration with the CMS.
-    usage: /<command> <link <code>|setup|status|reload|sync|queue> [args...]
+    description: Flute Link — setup, status and player subcommands.
+    usage: /<command> <setup|status|sync|queue|reload|link|login|balance|menu>
     aliases: [fmclink, fmcl]
-    # No command-level permission on purpose: `/flutelink link` is a player
-    # command (flutelink.link, default true) and the admin subcommands check
-    # flutelink.admin themselves. Gating the whole command on flutelink.admin
-    # made the client hide it, so players got "unknown command" instead of the
-    # linking flow.
+  flink:
+    description: Link your game account to the website with a one-time code.
+    usage: /<command> <code>
+    aliases: [link]
+  flogin:
+    description: Get a one-time sign-in link for the website.
+    usage: /<command>
+    aliases: [login]
+  fbalance:
+    description: Show your website balance.
+    usage: /<command>
+    aliases: [balance]
+  fmenu:
+    description: Open the website menu.
+    usage: /<command> [settings]
+    aliases: [menu, flute]
 permissions:
   flutelink.admin:
-    description: Full access to /flutelink command.
+    description: Full access to /flutelink.
     default: op
   flutelink.link:
-    description: Allow a player to link their in-game account to the CMS.
+    description: Link the game account, sign in, see the balance and open the menu.
     default: true

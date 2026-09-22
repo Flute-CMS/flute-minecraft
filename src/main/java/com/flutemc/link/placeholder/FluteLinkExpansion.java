@@ -69,7 +69,7 @@ public final class FluteLinkExpansion extends PlaceholderExpansion {
             case "last_sync_ok": return bool(sync != null && sync.lastSyncOk());
             case "maintenance":  return bool(sync != null && sync.maintenance());
             case "queue_size":   return Integer.toString(q == null ? 0 : q.size());
-            case "server_id":    return Integer.toString(cfg == null ? 0 : cfg.serverId());
+            case "server_id":    return Integer.toString(sync == null ? 0 : sync.serverId());
 
             case "site_balance": {
                 if (player == null) return "0";
@@ -87,7 +87,7 @@ public final class FluteLinkExpansion extends PlaceholderExpansion {
             case "groups": {
                 if (player == null) return "";
                 var lp = plugin.luckPermsBridge();
-                if (lp == null || !lp.isEnabled()) return "";
+                if (lp == null) return "";
                 return String.join(",", lp.groupsFor(player.getUniqueId()));
             }
         }

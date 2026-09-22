@@ -2,147 +2,194 @@ package com.flutemc.link.task;
 
 import com.flutemc.link.api.ApiClient;
 import com.flutemc.link.api.ApiException;
-import com.flutemc.link.api.dto.SyncRequest;
-import com.flutemc.link.api.dto.SyncResponse;
+import com.flutemc.link.api.dto.VoteGoal;
 import com.flutemc.link.event.FluteLinkSyncEvent;
+import com.flutemc.link.menu.MenuService;
 import com.flutemc.link.queue.CommandQueue;
-import com.flutemc.link.queue.PendingCommand;
-import com.flutemc.link.service.ResponseApplier;
+import com.flutemc.link.queue.LinkCommand;
 import com.flutemc.link.service.ServerInfoService;
 import com.flutemc.link.service.SiteDataCache;
 import com.flutemc.link.service.VoteGoalCache;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.reflect.TypeToken;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
 /**
- * Periodic async task: main-thread snapshot → POST → enqueue commands +
- * apply balances / kicks / announcements + fire {@link FluteLinkSyncEvent}.
- *
- * Re-entrancy is guarded so a slow HTTP call cannot pile up parallel cycles.
+ * Heartbeat loop (PROTOCOL.md §3): main-thread snapshot → POST /link/sync with pending
+ * acks → queue new commands. Reschedules itself after {@code next_sync} seconds and
+ * backs off on 429/5xx (honouring {@code Retry-After}).
  */
-public final class SyncTask extends BukkitRunnable {
+public final class SyncTask {
+
+    static final int DEFAULT_NEXT = 30;
+    static final int MAX_BACKOFF = 300;
 
     private final Plugin plugin;
     private final ApiClient api;
     private final CommandQueue queue;
     private final ServerInfoService info;
-    private final ResponseApplier applier;
+    private final MenuService menus;
     private final VoteGoalCache voteGoals;
     private final SiteDataCache siteData;
     private final AtomicBoolean running = new AtomicBoolean(false);
 
-    private volatile long lastSyncMillis = 0L;
-    private volatile boolean lastSyncOk = false;
-    private volatile boolean maintenance = false;
+    private volatile BukkitTask scheduled;
+    private volatile boolean stopped;
+    private volatile int failures;
+    private volatile long lastSyncMillis;
+    private volatile boolean lastSyncOk;
+    private volatile String lastError = "";
+    private volatile boolean maintenance;
+    private volatile int serverId;
 
-    public SyncTask(Plugin plugin, ApiClient api, CommandQueue queue,
-                    ServerInfoService info, ResponseApplier applier,
-                    VoteGoalCache voteGoals,
-                    SiteDataCache siteData) {
+    public SyncTask(Plugin plugin, ApiClient api, CommandQueue queue, ServerInfoService info,
+                    MenuService menus, VoteGoalCache voteGoals, SiteDataCache siteData) {
         this.plugin = plugin;
         this.api = api;
         this.queue = queue;
         this.info = info;
-        this.applier = applier;
+        this.menus = menus;
         this.voteGoals = voteGoals;
         this.siteData = siteData;
     }
 
-    @Override
-    public void run() {
-        cycle().exceptionally(err -> {
-            plugin.getLogger().log(Level.WARNING,
-                    "[FluteMCLink] sync cycle failed: " + err.getMessage());
-            return null;
-        });
+    public void start() {
+        schedule(1);
     }
 
+    public void stop() {
+        stopped = true;
+        BukkitTask t = scheduled;
+        if (t != null) t.cancel();
+    }
+
+    /** Extra sync now (join, purchase, admin command); the regular schedule is untouched. */
     public CompletableFuture<Boolean> syncNow() {
-        return cycle();
+        return CompletableFuture.supplyAsync(() -> cycle() >= 0,
+                r -> Bukkit.getScheduler().runTaskAsynchronously(plugin, r));
     }
 
-    private CompletableFuture<Boolean> cycle() {
-        if (!running.compareAndSet(false, true)) {
-            return CompletableFuture.completedFuture(false);
-        }
-        CompletableFuture<Boolean> out = new CompletableFuture<>();
-        Executor mainThread = mainThreadExecutor();
-
-        CompletableFuture
-                .supplyAsync(info::snapshot, mainThread)
-                .thenApplyAsync(this::callApi)
-                .whenComplete((resp, err) -> {
-                    try {
-                        if (err != null) {
-                            lastSyncOk = false;
-                            out.completeExceptionally(err);
-                            return;
-                        }
-                        int newlyQueued = handleResponse(resp);
-                        lastSyncOk = true;
-                        lastSyncMillis = System.currentTimeMillis();
-                        fireSyncEvent(newlyQueued, resp != null && resp.maintenance());
-                        out.complete(true);
-                    } finally {
-                        running.set(false);
-                    }
-                });
-        return out;
+    private void schedule(long seconds) {
+        if (stopped) return;
+        scheduled = Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, () -> {
+            long next = cycle();
+            schedule(next < 0 ? 1 : next);
+        }, Math.max(1, seconds) * 20L);
     }
 
-    private SyncResponse callApi(SyncRequest req) {
+    /** @return seconds until the next sync, or -1 when another cycle was already running. */
+    long cycle() {
+        if (!running.compareAndSet(false, true)) return -1;
         try {
-            return api.sync(req);
+            Map<String, Object> body = Bukkit.getScheduler()
+                    .callSyncMethod(plugin, info::snapshot).get(10, TimeUnit.SECONDS);
+            List<CommandQueue.Ack> acks = queue.pendingAcks(100);
+            body.put("acks", acks.stream().map(CommandQueue.Ack::toWire).toList());
+
+            JsonObject data = api.sync(body);
+            queue.confirmAcks(acks);
+            int queued = handle(data);
+            queue.save();
+
+            failures = 0;
+            lastSyncOk = true;
+            lastError = "";
+            lastSyncMillis = System.currentTimeMillis();
+            fireSyncEvent(queued);
+
+            int next = data.has("next_sync") ? data.get("next_sync").getAsInt() : DEFAULT_NEXT;
+            if (!queue.pendingAcks(1).isEmpty()) next = Math.min(next, 5);   // results still to report
+            return Math.max(1, Math.min(next, MAX_BACKOFF));
         } catch (ApiException e) {
-            throw new RuntimeException(e);
+            lastSyncOk = false;
+            lastError = e.code();
+            return backoff(e);
+        } catch (Exception e) {
+            lastSyncOk = false;
+            lastError = e.getClass().getSimpleName();
+            plugin.getLogger().log(Level.WARNING, "sync failed", e);
+            return backoff(null);
+        } finally {
+            running.set(false);
         }
     }
 
-    private int handleResponse(SyncResponse resp) {
-        if (resp == null || !resp.isOk()) {
-            plugin.getLogger().warning("[FluteMCLink] bad sync response: "
-                    + (resp == null ? "null" : resp.status()));
-            return 0;
+    private long backoff(ApiException e) {
+        int n = ++failures;
+        if (e != null && !e.retryable()) {
+            if (n == 1 || n % 20 == 0) {
+                plugin.getLogger().warning("site refused the sync: " + e.code() + " (" + e.getMessage()
+                        + ")" + (e.httpStatus() == 401 ? " — check the token / signature setting, "
+                        + "then /flutelink setup <url> <token>" : ""));
+            }
+            return 60;
         }
-        this.maintenance = resp.maintenance();
-        int accepted = 0;
-        if (!resp.commands().isEmpty()) {
-            List<PendingCommand> batch = new ArrayList<>(resp.commands().size());
-            for (var dto : resp.commands()) batch.add(PendingCommand.from(dto));
-            accepted = queue.offerAll(batch);
-            if (accepted > 0) {
-                plugin.getLogger().info("[FluteMCLink] queued " + accepted + " new command(s)");
+        if (n == 1 || n % 10 == 0) {
+            plugin.getLogger().warning("site unreachable (" + (e == null ? "error" : e.getMessage())
+                    + "), retrying with backoff");
+        }
+        long wait = Math.min(MAX_BACKOFF, 5L << Math.min(6, n - 1));
+        return e != null && e.retryAfterSeconds() > 0 ? Math.min(MAX_BACKOFF, e.retryAfterSeconds()) : wait;
+    }
+
+    private int handle(JsonObject data) {
+        if (data.has("server_id")) serverId = data.get("server_id").getAsInt();
+        maintenance = data.has("maintenance") && data.get("maintenance").getAsBoolean();
+        if (menus != null) {
+            menus.onSync(!data.has("menu_enabled") || data.get("menu_enabled").getAsBoolean(),
+                    data.has("menu_version") && !data.get("menu_version").isJsonNull()
+                            ? data.get("menu_version").getAsString() : "");
+        }
+
+        int queued = 0;
+        long now = System.currentTimeMillis();
+        if (data.get("commands") != null && data.get("commands").isJsonArray()) {
+            for (JsonElement el : data.getAsJsonArray("commands")) {
+                try {
+                    if (queue.offer(LinkCommand.fromWire(el.getAsJsonObject(), now), now)) queued++;
+                } catch (RuntimeException ex) {
+                    plugin.getLogger().warning("unreadable command " + el + ": " + ex.getMessage());
+                }
             }
         }
+        if (queued > 0) plugin.getLogger().info("queued " + queued + " new command(s)");
+        queue.prune(now);
+
+        // Optional keys a site module may add to sync.data (PROTOCOL.md §3, LINK_SYNC_CONTRIBUTOR).
+        JsonObject extra = data.get("data") instanceof JsonObject o ? o : new JsonObject();
         if (voteGoals != null) {
-            voteGoals.update(resp.voteGoal());
+            voteGoals.update(extra.get("vote_goal") instanceof JsonObject g ? api.gson().fromJson(g, VoteGoal.class) : null);
         }
         if (siteData != null) {
-            siteData.update(resp.siteBalances(), resp.trackPlaceholders());
+            Map<String, Double> balances = extra.get("site_balances") instanceof JsonObject b
+                    ? api.gson().fromJson(b, new TypeToken<Map<String, Double>>() {}.getType()) : null;
+            List<String> tracked = extra.get("track_placeholders") != null && extra.get("track_placeholders").isJsonArray()
+                    ? api.gson().fromJson(extra.get("track_placeholders"), new TypeToken<List<String>>() {}.getType())
+                    : null;
+            siteData.update(balances, tracked);
         }
-        applier.apply(resp);
-        return accepted;
+        return queued;
     }
 
-    private void fireSyncEvent(int newlyQueued, boolean maintenance) {
+    private void fireSyncEvent(int queued) {
+        boolean m = maintenance;
         Bukkit.getScheduler().runTask(plugin, () ->
-                Bukkit.getPluginManager().callEvent(
-                        new FluteLinkSyncEvent(newlyQueued, maintenance)));
+                Bukkit.getPluginManager().callEvent(new FluteLinkSyncEvent(queued, m)));
     }
 
-    private Executor mainThreadExecutor() {
-        return r -> Bukkit.getScheduler().runTask(plugin, r);
-    }
-
-    public long lastSyncMillis()  { return lastSyncMillis; }
-    public boolean lastSyncOk()   { return lastSyncOk; }
-    public boolean maintenance()  { return maintenance; }
+    public long lastSyncMillis() { return lastSyncMillis; }
+    public boolean lastSyncOk()  { return lastSyncOk; }
+    public String lastError()    { return lastError; }
+    public boolean maintenance() { return maintenance; }
+    public int serverId()        { return serverId; }
 }

@@ -36,13 +36,13 @@ public final class EconomyBridge {
                     depositPlayer = economyClass.getMethod("depositPlayer", OfflinePlayer.class, double.class);
                     withdrawPlayer = economyClass.getMethod("withdrawPlayer", OfflinePlayer.class, double.class);
                     ok = true;
-                    log.info("[FluteMCLink] Vault economy bridge wired up (" + economyProvider.getClass().getSimpleName() + ").");
+                    log.info("Vault economy bridge wired up (" + economyProvider.getClass().getSimpleName() + ").");
                 } else {
-                    log.info("[FluteMCLink] Vault is loaded but no economy provider is registered.");
+                    log.info("Vault is loaded but no economy provider is registered.");
                 }
             }
         } catch (Throwable t) {
-            log.warning("[FluteMCLink] failed to initialise economy bridge: " + t.getMessage());
+            log.warning("failed to initialise economy bridge: " + t.getMessage());
         }
         this.enabled = ok;
     }
@@ -55,7 +55,7 @@ public final class EconomyBridge {
             Object result = getBalance.invoke(economyProvider, player);
             return result instanceof Double d ? d : null;
         } catch (ReflectiveOperationException e) {
-            log.warning("[FluteMCLink] economy getBalance failed: " + e.getMessage());
+            log.warning("economy getBalance failed: " + e.getMessage());
             return null;
         }
     }
@@ -73,7 +73,7 @@ public final class EconomyBridge {
                     : withdrawPlayer.invoke(economyProvider, player, -delta);
             return extractTransactionOk(rsp);
         } catch (ReflectiveOperationException e) {
-            log.warning("[FluteMCLink] economy applyDelta failed: " + e.getMessage());
+            log.warning("economy applyDelta failed: " + e.getMessage());
             return false;
         }
     }

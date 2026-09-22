@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.flutemc"
-version = "1.0.0"
+version = "1.1.0"
 
 // Toolchain 21, bytecode release 17 → jar runs on any Paper 1.20.1+ server
 // using Java 17 or Java 21 alike.
@@ -20,11 +20,14 @@ repositories {
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://repo.extendedclip.com/content/repositories/placeholderapi/")
+    maven("https://jitpack.io") { content { includeGroup("com.gitlab.ruany") } }
 }
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.20.4-R0.1-SNAPSHOT")
     compileOnly("me.clip:placeholderapi:2.11.6")
+    compileOnly("net.luckperms:api:5.4")
+    compileOnly("com.gitlab.ruany:LiteBansAPI:0.6.1")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")

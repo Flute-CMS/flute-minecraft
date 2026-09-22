@@ -68,7 +68,7 @@ public final class Messages {
             }
         } catch (IOException e) {
             plugin.getLogger().log(Level.WARNING,
-                    "[FluteMCLink] failed to read bundled messages.yml", e);
+                    "failed to read bundled messages.yml", e);
             return new YamlConfiguration();
         }
     }

@@ -1,61 +1,60 @@
 package com.flutemc.link.api;
 
-import com.flutemc.link.api.dto.EventRequest;
 import com.flutemc.link.spi.DataContributor;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
 /**
- * Public, stable Bukkit-service-style entry point for third-party plugins.
- *
- * <p>Obtain the service from Bukkit's {@code ServicesManager}:
+ * Public entry point for third-party plugins, registered in Bukkit's ServicesManager:
  *
  * <pre>{@code
- *   FluteLinkAPI api = Bukkit.getServicesManager()
- *       .load(FluteLinkAPI.class);
+ *   FluteLinkAPI api = Bukkit.getServicesManager().load(FluteLinkAPI.class);
  *   if (api != null && api.isConnected()) {
- *       api.queueCommand("give Steve diamond 64", null, "Steve", false);
+ *       api.sendEvent("myplugin.quest_done", player.getUniqueId(), player.getName(), Map.of("quest", 7));
  *   }
  * }</pre>
- *
- * <p>Most methods are fire-and-forget; they schedule work on the appropriate
- * Bukkit thread. Check {@link #isConnected()} first if you need to know
- * whether the CMS connection is live.
  */
 public interface FluteLinkAPI {
 
-    /** @return {@code true} once the plugin has been successfully configured. */
+    /** Result of {@link #chargeBalance}: the amount taken and the site balance left. */
+    record ChargeResult(double charged, double balance, String currency) {}
+
+    /** @return true when the last sync with the site succeeded. */
     boolean isConnected();
 
-    /** @return the numeric server id configured for this plugin instance. */
+    /** @return the site's id for this server (from the last sync), 0 before the first one. */
     int serverId();
 
     /**
-     * Adds a command to the local queue (as if it had come from the CMS).
-     * Useful for in-game shops / raffles that live outside the CMS.
-     *
-     * @param command       command line; placeholders in the configured style
-     *                      ({@code {player}} / {@code %player%}) are accepted.
-     * @param playerUuid    nullable — consumer by placeholder substitution.
-     * @param playerName    nullable — consumer by placeholder substitution.
-     * @param requireOnline defer execution until the player is online.
+     * Queues a console command locally, executed like a site command but never reported
+     * to the site. {@code requireOnline} holds it until the player (by UUID) is online.
      */
-    void queueCommand(String command, String playerUuid, String playerName, boolean requireOnline);
+    void queueCommand(String command, UUID playerUuid, String playerName, boolean requireOnline);
 
     /**
-     * Pushes a generic event to the CMS (audit log / newsfeed / webhook).
-     * Fire-and-forget; failures are logged at FINE level.
+     * Pushes an event to the site ({@code /link/events}); site modules receive it as
+     * {@code flute.gamelink.event}. Batched, fire-and-forget. Namespace custom types
+     * ({@code myplugin.event}).
      */
-    void sendEvent(EventRequest event);
+    void sendEvent(String type, UUID playerUuid, String playerName, Map<String, Object> data);
 
     /**
-     * Registers a {@link DataContributor} that is asked on every sync cycle
-     * to enrich each player's snapshot with custom data. Contributors are
-     * called on the main thread.
+     * Charges the player's site balance ({@code /link/balance/charge}; the server needs
+     * "Allow balance charge" in the admin). Reuse {@code idempotencyKey} when retrying the
+     * same purchase — the site then answers the first result instead of charging twice.
+     * Completes exceptionally with {@link ApiException} ({@code insufficient_funds},
+     * {@code not_linked}, {@code charge_disabled}, …).
      */
+    CompletableFuture<ChargeResult> chargeBalance(UUID playerUuid, double amount, String reason,
+                                                  String reference, String idempotencyKey);
+
+    /** Adds per-player data to every sync under {@code players[].extra.<namespace>}. */
     void registerDataContributor(DataContributor contributor);
 
-    /** Removes a previously registered contributor. No-op if not registered. */
     void unregisterDataContributor(DataContributor contributor);
 
-    /** Forces an immediate sync cycle. Non-blocking. */
+    /** Forces an immediate sync. Non-blocking. */
     void forceSync();
 }

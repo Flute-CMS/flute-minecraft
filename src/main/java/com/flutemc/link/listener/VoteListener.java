@@ -1,8 +1,8 @@
 package com.flutemc.link.listener;
 
-import com.flutemc.link.api.ApiClient;
-import com.flutemc.link.api.dto.EventRequest;
+import com.flutemc.link.service.EventBuffer;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -13,9 +13,8 @@ import java.util.Map;
 import java.util.logging.Level;
 
 /**
- * Forwards NuVotifier votes to the CMS as a {@code vote} event; the website counts
- * them for the monthly goal and queues whatever reward is configured there, so the
- * reward can be changed without touching the server.
+ * Forwards NuVotifier votes to the site as a {@code vote} event (PROTOCOL.md §6); site
+ * modules decide what a vote is worth, so rewards change without touching the server.
  *
  * Wired up by reflection on purpose: NuVotifier is optional, its API is not on any
  * public Maven repository, and the plugin must keep building and running without it.
@@ -25,29 +24,29 @@ public final class VoteListener implements Listener {
     private static final String EVENT_CLASS = "com.vexsoftware.votifier.model.VotifierEvent";
 
     private final Plugin plugin;
-    private final ApiClient api;
+    private final EventBuffer events;
 
-    private VoteListener(Plugin plugin, ApiClient api) {
+    private VoteListener(Plugin plugin, EventBuffer events) {
         this.plugin = plugin;
-        this.api = api;
+        this.events = events;
     }
 
     /**
      * @return the registered listener, or null when Votifier is absent.
      */
     @SuppressWarnings("unchecked")
-    public static VoteListener register(Plugin plugin, ApiClient api) {
+    public static VoteListener register(Plugin plugin, EventBuffer events) {
         if (Bukkit.getPluginManager().getPlugin("Votifier") == null) return null;
 
         Class<? extends Event> eventClass;
         try {
             eventClass = (Class<? extends Event>) Class.forName(EVENT_CLASS);
         } catch (ClassNotFoundException | ClassCastException e) {
-            plugin.getLogger().warning("[FluteMCLink] Votifier is installed but " + EVENT_CLASS + " is missing.");
+            plugin.getLogger().warning("Votifier is installed but " + EVENT_CLASS + " is missing.");
             return null;
         }
 
-        VoteListener listener = new VoteListener(plugin, api);
+        VoteListener listener = new VoteListener(plugin, events);
 
         Bukkit.getPluginManager().registerEvent(
                 eventClass, listener, EventPriority.MONITOR,
@@ -70,22 +69,16 @@ public final class VoteListener implements Listener {
             name = (String) username.invoke(vote);
             service = (String) serviceName.invoke(vote);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            plugin.getLogger().log(Level.WARNING, "[FluteMCLink] unreadable vote event: " + e.getMessage());
+            plugin.getLogger().log(Level.WARNING, "unreadable vote event: " + e.getMessage());
             return;
         }
 
         if (name == null || name.isEmpty()) return;
 
-        String player = name;
-        String source = service == null || service.isEmpty() ? "unknown" : service;
-
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            try {
-                api.sendEvent(new EventRequest("vote", null, player, Map.of("service", source)));
-            } catch (RuntimeException e) {
-                plugin.getLogger().log(Level.WARNING,
-                        "[FluteMCLink] could not report a vote for " + player + ": " + e.getMessage());
-            }
-        });
+        // The voter is often offline; the cached profile still gives the UUID.
+        OfflinePlayer known = Bukkit.getPlayerExact(name);
+        if (known == null) known = Bukkit.getOfflinePlayerIfCached(name);
+        events.add("vote", known == null ? null : known.getUniqueId(), name,
+                Map.of("service", service == null || service.isEmpty() ? "unknown" : service));
     }
 }

@@ -46,10 +46,10 @@ public final class SkinsRestorerBridge {
                 propertyToTextureValue = propertyClass.getMethod("getValue");
                 propertyToTextureSignature = propertyClass.getMethod("getSignature");
                 ok = true;
-                log.info("[FluteMCLink] SkinsRestorer bridge wired up.");
+                log.info("SkinsRestorer bridge wired up.");
             }
         } catch (Throwable t) {
-            log.warning("[FluteMCLink] failed to initialise SkinsRestorer bridge: " + t.getMessage());
+            log.warning("failed to initialise SkinsRestorer bridge: " + t.getMessage());
         }
         this.enabled = ok;
     }
@@ -79,7 +79,7 @@ public final class SkinsRestorerBridge {
             if (value == null || value.isEmpty()) return Optional.empty();
             return Optional.of(new Skin(value, signature));
         } catch (ReflectiveOperationException e) {
-            log.fine("[FluteMCLink] SR getSkin failed: " + e.getMessage());
+            log.fine("SR getSkin failed: " + e.getMessage());
             return Optional.empty();
         }
     }
