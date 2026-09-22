@@ -1,183 +1,74 @@
-# Installation — step by step
+# Installation
 
-Written for someone who has never installed a Minecraft plugin before.
-If you already know the drill, skim the headings.
+## You need
 
----
+- Paper 1.20.4+ (or a fork / supported hybrid — see [COMPATIBILITY](COMPATIBILITY.md)), Java 17+.
+- An online-mode server, or a proxy that forwards real UUIDs (Velocity modern forwarding, BungeeCord IP forwarding).
+  Offline-mode players cannot be linked — see [TROUBLESHOOTING](TROUBLESHOOTING.md#offline-mode-uuids).
+- A Flute CMS site with Game Link v1, reachable from the game server over HTTP(S).
 
-## What you need upfront
+## 1. Get the jar
 
-1. A Minecraft **server** running Paper 1.20.1 or newer
-   (see [COMPATIBILITY.md](COMPATIBILITY.md)).
-2. **Filesystem access** to that server — either SSH, an FTP panel
-   (Pterodactyl, CubedHost, Shockbyte, …), or it's your own machine.
-3. A running **Flute CMS** instance and admin access to it.
-
----
-
-## Step 1 — get the jar
-
-**Option A: download the prebuilt jar.**
-
-Take `dist/FluteMCLink-1.0.0.jar` from this repository.
-
-**Option B: build from source.**
+Download `FluteMCLink-1.1.0.jar` from the releases, or build it:
 
 ```bash
-git clone <repo-url>
-cd flute-mc-link
-./gradlew shadowJar
-# → build/libs/FluteMCLink-1.0.0.jar
+./gradlew build     # → build/libs/FluteMCLink-1.1.0.jar
 ```
 
-You need Java 17+ installed locally. No global Gradle needed — the
-wrapper bundled in the repo will download everything it needs.
+## 2. Install
 
----
-
-## Step 2 — drop it in the server
-
-Stop the server, then copy the jar into the server's `plugins/` directory.
+Put the jar into `plugins/` and start the server. The plugin writes `plugins/FluteMCLink/config.yml` and
+`messages.yml` and logs:
 
 ```
-your-server/
-├── server.jar
-├── server.properties
-└── plugins/
-    ├── Vault.jar            ← optional, for economy sync
-    ├── LuckPerms.jar        ← optional, for group sync
-    └── FluteMCLink-1.0.0.jar   ← this plugin
+[FluteMCLink] not configured yet. Run /flutelink setup <site-url> <token> (token: Admin → Servers → server → Flute Link).
 ```
 
-Start the server. On the first launch you'll see in console:
+Until setup is done `/link`, `/login` and `/balance` answer "not configured yet" and `/menu` says the menu
+is off.
+
+## 3. Get the token
+
+On the site: **Admin → Servers → your server → Flute Link**. Copy the token — `flute_srv_` followed by
+48 lowercase hex characters. It identifies the server; there is no server id to configure. One token per
+game server: every backend of a network gets its own server record and token.
+
+## 4. Connect
+
+In the server console (or in game with `flutelink.admin`):
 
 ```
-[FluteMCLink] plugin is not configured yet. Run /flutelink setup ...
+flutelink setup https://your-site.example flute_srv_0123…
 ```
 
-That's expected. The plugin creates two files on first boot:
+The command checks the URL (`http://` or `https://`) and the token format, writes `web-url` and `token`
+into `config.yml`, reloads the plugin and runs a sync:
 
-```
-plugins/FluteMCLink/
-├── config.yml        ← main settings
-└── messages.yml      ← player-facing text (customise if you want)
-```
+| Output | Meaning |
+|---|---|
+| `✔ Connected (site server #3).` | Done. |
+| `✘ Connection failed: unauthorized` | Wrong or reset token. |
+| `✘ Connection failed: invalid_signature` | The admin enabled **Require signature** — set `sign-requests: true`, `/flutelink reload`. |
+| `✘ Connection failed: network_error` | Site unreachable (URL, DNS, firewall, TLS). |
 
----
+More codes: [TROUBLESHOOTING](TROUBLESHOOTING.md). Editing `config.yml` by hand and running
+`/flutelink reload` works too.
 
-## Step 3 — create a server record on the CMS
+## 5. Verify
 
-In your Flute CMS admin panel:
+1. `/flutelink status` — `configured: true`, `last-sync: …s ago` without an error, the list of `actions`.
+2. On the site the server shows as online with its player list.
+3. Queue a test command for the server on the site (e.g. `say hello`) — it runs within a few seconds.
+4. As a player: get a code on the site (profile → Settings → Integrations), type `/link <code>`.
+5. `/menu` opens the site menu (if the admin enabled it for this server).
 
-1. Go to **Minecraft → Servers → Add server**.
-2. Enter a name and any metadata you want.
-3. The CMS generates two things:
-   - a **numeric server id** (e.g. `1`)
-   - a **long random token** (64+ characters)
-4. Copy both. You'll paste them into the plugin in the next step.
+## 6. Optional plugins
 
-If your CMS doesn't have this feature yet, see the reference SQL in
-[PROTOCOL.md § 5](PROTOCOL.md#5-reference-database-schema-flute-cms-side).
-Insert a row manually into `servers` with a token of your choice.
+Vault, LuckPerms, LiteBans, EssentialsX, SkinsRestorer, PlaceholderAPI and NuVotifier are picked up
+automatically. Install them before FluteMCLink starts, or run `/flutelink reload` afterwards. See
+[INTEGRATIONS](INTEGRATIONS.md).
 
----
+## Uninstall
 
-## Step 4 — connect the plugin to the CMS
-
-Log in to the Minecraft server (or open the console) and run:
-
-```
-/flutelink setup https://your-cms.example.com 1 <paste-the-token-here>
-```
-
-- The URL **must** start with `http://` or `https://`, no trailing slash.
-- The server id is the number from step 3.
-- The token is the long random string from step 3.
-
-The plugin will:
-
-1. Write the values into `config.yml`.
-2. Reload itself.
-3. Make a test call to the CMS.
-
-On success you'll see:
-
-```
-✔ Connection OK — syncing every 30s.
-```
-
-If it fails, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
-
----
-
-## Step 5 — verify everything works
-
-Run:
-
-```
-/flutelink status
-```
-
-Expected output:
-
-```
-— FluteMCLink status —
-Configured: true
-Web URL: https://your-cms.example.com
-Server id: 1
-Sync interval: 30s
-HMAC: true
-Persistent queue: true
-Economy bridge: true       ← if Vault is installed
-LuckPerms bridge: true     ← if LuckPerms is installed
-SkinsRestorer bridge: false
-LiteBans bridge: false
-EssentialsX bridge: false
-Last sync OK: true
-Last sync: 5s ago
-Maintenance: false
-Pending commands: 0
-```
-
-Any red `false` next to a bridge you **do** have installed means the
-optional dependency is configured but the plugin failed to wire it up —
-check the server log for `[FluteMCLink] failed to initialise …`.
-
----
-
-## Step 6 — install optional dependencies (any time later)
-
-Want skin capture? Drop `SkinsRestorer.jar` into `plugins/` and run
-`/flutelink reload`. Want mute/jail sync? Install EssentialsX and reload.
-The plugin detects and attaches to them automatically — no code changes.
-
-See [INTEGRATIONS.md](INTEGRATIONS.md) for the full list.
-
----
-
-## Uninstalling
-
-1. Stop the server.
-2. Remove `plugins/FluteMCLink-*.jar`.
-3. Optionally remove `plugins/FluteMCLink/` (contains your config +
-   persisted queue). Leaving it in place is harmless.
-
-That's it — the plugin doesn't write anywhere else on disk.
-
----
-
-## Common first-run mistakes
-
-- **Forgot the trailing slash handling.** URL `https://site.com/` is
-  accepted; `https://site.com` is also accepted. But
-  `https://site.com/some-path/` is not — use the site root.
-- **Wrong server id.** If you have multiple servers in the CMS, each
-  one has its own id. Pasting the wrong id authenticates against the
-  wrong row and sync will fail silently.
-- **Token has whitespace or quotes.** Some panels add leading/trailing
-  spaces when you paste. The plugin trims them, but if your token
-  starts with `"` or ends with `,`, those are treated as token chars
-  and break HMAC.
-- **CMS behind an HTTP auth / CDN.** Cloudflare's "under attack" mode
-  will block the plugin's User-Agent. Whitelist `FluteMCLink/*` in
-  the CDN rules.
+Stop the server, delete the jar and `plugins/FluteMCLink/`. Reset or delete the token on the site.
+`plugins/FluteMCLink/queue.json` holds commands not yet executed — keep it if you plan to reinstall.

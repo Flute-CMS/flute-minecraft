@@ -1,279 +1,87 @@
-# Public API for plugin developers
+# Public API
 
-If you're building a Paper plugin and want to integrate with FluteMC
-Link — adding per-player data to the sync payload, listening for sync
-completions, queueing commands from your own shop, etc. — this is your
-entry point.
+For Paper plugins that want to talk to the site through FluteMCLink. Compile against the FluteMCLink jar
+(`compileOnly`) and add `softdepend: [FluteMCLink]` to your `plugin.yml`.
 
-You do **not** need to fork FluteMC Link.
-
----
-
-## 1. Get the service
-
-FluteMC Link registers itself in Bukkit's `ServicesManager` at startup.
+## Get the service
 
 ```java
-import com.flutemc.link.api.FluteLinkAPI;
-import org.bukkit.Bukkit;
-
 FluteLinkAPI api = Bukkit.getServicesManager().load(FluteLinkAPI.class);
-if (api == null) {
-    getLogger().warning("FluteMC Link not installed or not enabled yet");
-    return;
+if (api == null) return;   // FluteMCLink not installed / not enabled yet
+```
+
+The service is registered even before `/flutelink setup`; methods then do nothing or fail as noted below.
+Without `softdepend`, listen for `PluginEnableEvent` of `FluteMCLink` and load it then.
+
+## `FluteLinkAPI`
+
+| Method | Does |
+|---|---|
+| `boolean isConnected()` | `true` when the last sync succeeded. |
+| `int serverId()` | Site server id from the last sync, `0` before it. |
+| `void queueCommand(String command, UUID player, String name, boolean requireOnline)` | Runs a console command through the local queue, like a site command but never reported to the site. `requireOnline` holds it until that player is online. Saved in `queue.json` with `persistent-queue`. Dropped with a warning while the plugin is not configured. |
+| `void sendEvent(String type, UUID player, String name, Map<String,Object> data)` | Adds an event to the next `/link/events` batch (fire-and-forget). Site modules receive it as `flute.gamelink.event`. Namespace your types: `myplugin.quest_done`. `player` may be null. Dropped while not configured. |
+| `CompletableFuture<ChargeResult> chargeBalance(UUID player, double amount, String reason, String reference, String idempotencyKey)` | Charges the player's **site** balance (`/link/balance/charge`). Needs **Allow balance charge** for the server in the admin. |
+| `void registerDataContributor(DataContributor c)` / `unregisterDataContributor(c)` | Adds per-player data to every sync. |
+| `void forceSync()` | Starts a sync now (non-blocking). |
+
+### `chargeBalance`
+
+`ChargeResult(double charged, double balance, String currency)`. Runs off the main thread. Use one
+`idempotencyKey` per purchase and reuse it on retries — the site then returns the first answer instead of
+charging twice. Failures complete the future exceptionally with `com.flutemc.link.api.ApiException`
+(possibly wrapped in `CompletionException`); branch on `code()`:
+`insufficient_funds`, `not_linked`, `charge_disabled`, `purchases_blocked`, `idempotency_conflict`,
+`too_many_requests`, `network_error`, `not_configured`. `retryable()` tells whether retrying makes sense.
+
+```java
+api.chargeBalance(p.getUniqueId(), 49.9, "Case: Dragon", "order-8812", "order-8812")
+   .whenComplete((res, err) -> Bukkit.getScheduler().runTask(this, () -> {
+       Throwable t = err instanceof CompletionException ? err.getCause() : err;
+       if (t == null) giveCase(p);
+       else if (t instanceof ApiException e) p.sendMessage("Payment failed: " + e.code());
+   }));
+```
+
+## `DataContributor`
+
+```java
+public interface DataContributor {
+    String namespace();                          // e.g. "com.example.ranks"
+    Map<String, Object> contribute(Player p);    // null / empty → skipped
 }
 ```
 
-### Getting notified when the API comes online
+Called on the main thread for every online player while the sync body is built; the map goes to
+`players[].extra.<namespace>`. Keep it cheap, keep the namespace stable. Exceptions are caught and logged
+(that namespace is skipped for that player).
 
-If your plugin loads before FluteMC Link, the service will be `null`.
-Either declare `softdepend: [FluteMCLink]` in your `plugin.yml` to force
-the load order, or listen for `PluginEnableEvent` and retry.
+## Bukkit events
 
-```java
-@EventHandler
-public void onEnable(PluginEnableEvent e) {
-    if (!"FluteMCLink".equals(e.getPlugin().getName())) return;
-    FluteLinkAPI api = Bukkit.getServicesManager().load(FluteLinkAPI.class);
-    // ... register contributors, listeners, …
-}
-```
+| Event | Fired | Accessors |
+|---|---|---|
+| `com.flutemc.link.event.FluteLinkSyncEvent` | main thread, after every successful sync | `commandsQueued()`, `maintenance()` |
+| `com.flutemc.link.event.PlayerLinkedEvent` | main thread, after a successful `/link` | `player()`, `websiteUser()` (site account name) |
 
----
-
-## 2. Public methods
-
-### `boolean isConnected()`
-
-`true` once the first sync after configuration has succeeded.
-
-### `int serverId()`
-
-The numeric id configured for this server. `0` when unconfigured.
-
-### `void queueCommand(String command, String uuid, String name, boolean requireOnline)`
-
-Adds a command to the local queue. The command executes on the main
-thread, respects `commands-per-tick`, and goes through placeholder
-resolution (`{player}`, `{uuid}`, …). Useful for in-game shops / raffles
-that live outside the CMS.
+## Example
 
 ```java
-api.queueCommand(
-    "lp user {player} parent add vip",
-    player.getUniqueId().toString(),
-    player.getName(),
-    false                   // works on offline players
-);
-```
-
-**Note:** commands queued via this API use negative ids and are **not**
-reported back to the CMS `/commands/executed` endpoint. They exist
-only on the plugin side.
-
-### `void sendEvent(EventRequest event)`
-
-Pushes an event object to the CMS `/event` endpoint. Fire-and-forget;
-failures are logged at FINE level.
-
-```java
-import com.flutemc.link.api.dto.EventRequest;
-
-api.sendEvent(new EventRequest(
-    "custom.kill_streak",
-    player.getUniqueId().toString(),
-    player.getName(),
-    Map.of("streak", 10)
-));
-```
-
-### `void forceSync()`
-
-Triggers an immediate sync cycle. Non-blocking. Use when you just
-changed something on the CMS and want your effect visible without
-waiting 30 seconds.
-
-### `void registerDataContributor(DataContributor contributor)`
-### `void unregisterDataContributor(DataContributor contributor)`
-
-See [§ DataContributor SPI](#datacontributor-spi) below.
-
----
-
-## 3. Events
-
-Two Bukkit events are fired on the **main thread**.
-
-### `FluteLinkSyncEvent`
-
-Fired after every successful sync cycle.
-
-```java
-@EventHandler
-public void onSync(FluteLinkSyncEvent e) {
-    getLogger().info("Sync done. Queued: "
-            + e.commandsQueued()
-            + ", maintenance: " + e.maintenance());
-}
-```
-
-Typical uses:
-- Refresh caches that store CMS-derived data.
-- Periodic "heartbeat" for a status scoreboard.
-- Sanity-check: if no event fires for several minutes, your CMS is
-  probably offline.
-
-### `PlayerLinkedEvent`
-
-Fired when `/flutelink link <code>` succeeds.
-
-```java
-@EventHandler
-public void onLink(PlayerLinkedEvent e) {
-    Player p = e.player();
-    p.sendMessage("Your website account is now " + e.websiteUser());
-    // Give reward, log to db, etc.
-}
-```
-
----
-
-## 4. DataContributor SPI
-
-Extension point to add arbitrary per-player data to the sync payload
-without touching the plugin source.
-
-```java
-import com.flutemc.link.spi.DataContributor;
-import org.bukkit.entity.Player;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
-
-public final class RanksContributor implements DataContributor {
-    @Override
-    public String namespace() {
-        // Reverse-DNS avoids collisions with other plugins.
-        return "com.example.ranks";
-    }
-
-    @Override
-    public Map<String, Object> contribute(Player p) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("prestige", PrestigeService.level(p));
-        out.put("kdr",      StatsService.kdr(p));
-        return out;
-    }
-}
-```
-
-Register it once at enable-time:
-
-```java
-api.registerDataContributor(new RanksContributor());
-```
-
-The CMS receives, for each player:
-
-```json
-{
-  "players": [
-    {
-      "uuid": "…",
-      "name": "Steve",
-      "data": {
-        "com.example.ranks": {
-          "prestige": 3,
-          "kdr": 1.42
-        }
-      }
-    }
-  ]
-}
-```
-
-### Rules
-
-- **Called on the main thread**, right before the snapshot is
-  serialised. Cheap, deterministic work only — cache expensive lookups
-  inside your contributor.
-- **Return `null` or empty map** to skip the player (e.g. for players
-  who don't have your module enabled).
-- **Don't throw.** Exceptions are caught and logged, but they still
-  interrupt the snapshot for that player. Prefer returning empty data.
-- **Namespace must be a stable string.** Changing it breaks the CMS's
-  ability to correlate historical data.
-
----
-
-## 5. Full minimal plugin example
-
-```java
-package com.example.myplugin;
-
-import com.flutemc.link.api.FluteLinkAPI;
-import com.flutemc.link.event.FluteLinkSyncEvent;
-import com.flutemc.link.event.PlayerLinkedEvent;
-import com.flutemc.link.spi.DataContributor;
-
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.server.PluginEnableEvent;
-import org.bukkit.plugin.java.JavaPlugin;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
-
-public final class MyPlugin extends JavaPlugin implements Listener, DataContributor {
-
-    @Override
-    public void onEnable() {
+public final class Ranks extends JavaPlugin implements Listener, DataContributor {
+    @Override public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
-        tryAttach();
-    }
-
-    @EventHandler
-    public void onFlutePluginReady(PluginEnableEvent e) {
-        if ("FluteMCLink".equals(e.getPlugin().getName())) tryAttach();
-    }
-
-    private void tryAttach() {
         FluteLinkAPI api = Bukkit.getServicesManager().load(FluteLinkAPI.class);
-        if (api == null) return;
-        api.registerDataContributor(this);
-        getLogger().info("Registered DataContributor with FluteMC Link");
+        if (api != null) api.registerDataContributor(this);
     }
+    @Override public String namespace() { return "com.example.ranks"; }
+    @Override public Map<String, Object> contribute(Player p) { return Map.of("prestige", prestige(p)); }
 
-    @EventHandler
-    public void onSync(FluteLinkSyncEvent e) {
-        if (e.commandsQueued() > 0) {
-            getLogger().fine("CMS just queued " + e.commandsQueued() + " command(s)");
-        }
-    }
-
-    @EventHandler
-    public void onLinked(PlayerLinkedEvent e) {
-        e.player().sendMessage("Welcome, linked user " + e.websiteUser() + "!");
-    }
-
-    // DataContributor
-    @Override public String namespace() { return "com.example.myplugin"; }
-    @Override public Map<String, Object> contribute(Player p) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("my_score", p.getLevel() * 100);
-        return out;
+    @EventHandler public void onLinked(PlayerLinkedEvent e) {
+        e.player().sendMessage("Linked to " + e.websiteUser());
     }
 }
 ```
 
----
+## Stability
 
-## 6. Versioning contract
-
-`FluteLinkAPI`, `DataContributor`, `FluteLinkSyncEvent` and
-`PlayerLinkedEvent` are considered **stable** as of 1.0.0. Additive
-changes (new methods with default implementations, new events) will
-land in minor versions. Breaking changes will only happen on a major
-version bump and will be documented in `CHANGELOG.md`.
+`FluteLinkAPI`, `DataContributor`, `FluteLinkSyncEvent`, `PlayerLinkedEvent` and `ApiException` are
+stable from 1.1.0: additions in minor versions, breaking changes only in a major one.

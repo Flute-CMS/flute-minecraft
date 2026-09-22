@@ -1,422 +1,135 @@
-# FluteMC Link — wire protocol
+# Protocol
 
-This document is the authoritative description of everything that travels
-between the plugin and the Flute CMS. It is written so that a CMS-side
-engineer can implement the server half without reading a single line of the
-plugin source.
+FluteMCLink speaks **Flute Game Link API v1**. The specification — endpoints, payloads, error codes,
+signature, menu format — lives in the Flute CMS repository:
+**`app/Core/Api/GameLink/PROTOCOL.md`**. This page only says how this plugin implements it.
 
----
+## Transport
 
-## 1. Transport
+- Base `<web-url>/api/v1/link`, JSON, outbound only. `Authorization: Bearer <token>`,
+  `User-Agent: FluteMCLink/<version> (<server>/<bukkit version>)`.
+- Optional request signing (`X-Flute-Timestamp` + `X-Flute-Signature`) when `sign-requests: true` — spec §1.2.
+  Timestamps are strictly increasing per process.
+- Errors: the plugin reads `errors[0].code` from the envelope. Network failures surface as `network_error`,
+  a non-JSON 5xx as `server_error`.
+- Backoff: 429, 5xx and network errors → 5, 10, 20 … up to 300 s, or `Retry-After` when sent. Other 4xx on
+  sync (e.g. `unauthorized`) → retry every 60 s, logged once and then every 20th time.
 
-* **Direction:** plugin → CMS (pull / push). The CMS never opens a
-  connection to the plugin.
-* **Protocol:** HTTPS preferred, HTTP allowed for localhost / LAN only.
-* **Encoding:** UTF-8 JSON (`Content-Type: application/json; charset=utf-8`).
-* **Version:** there is no `Accept-Version` negotiation. Additive fields
-  are allowed in both directions without bumping the protocol.
+## Endpoints used
 
----
+| Endpoint | When |
+|---|---|
+| `POST /link/sync` | Heartbeat. First one 1 s after start, then every `next_sync` s (30 if absent); at most 5 s while acks are unsent. Extra syncs 1 s after a join or quit, after an `ok` menu action, and on `/flutelink sync`. |
+| `POST /link/events` | Every 5 s, batches of ≤ 100. |
+| `POST /link/accounts/link` | `/link <code>` |
+| `POST /link/accounts/login-url` | `/login` |
+| `GET /link/players/minecraft:<uuid>` | `/balance` |
+| `GET /link/menu` | Opening the menu (`identity`, `locale` = client language, e.g. `ru`, `name`). |
+| `POST /link/menu/action` | Menu clicks. |
+| `POST /link/balance/charge` | Only through `FluteLinkAPI.chargeBalance` ([API](API.md)). |
 
-## 2. Authentication
+Acks always travel inside the next sync (`sync.acks`, ≤ 100 per sync); `/link/commands/ack` is not called.
 
-Every request carries the following headers:
+## Identity
 
-```
-X-Server-Id:        <integer>                    mandatory
-X-Server-Token:     <opaque string, 16+ bytes>   mandatory
-X-Server-Signature: <hex-lowercase>              optional, see §2.1
-User-Agent:         FluteMCLink/<version> (<server-software>)
-```
+`{"type": "minecraft", "value": "<dashed UUID>"}`, compact `minecraft:<uuid>` in URLs.
+Only **version-4 (Mojang) UUIDs** are sent. Offline-mode (v3, name-derived) players are left out of
+`players`, events carry no identity for them, and the player commands refuse with `common.offline-mode`.
+Behind Velocity / BungeeCord with UUID forwarding players have real v4 UUIDs and work normally.
 
-The CMS MUST:
+## Sync body
 
-1. Resolve `X-Server-Id` to a row in its `servers` table.
-2. Compare its stored `token` against `X-Server-Token` using a constant-time
-   comparison (`hash_equals` in PHP, `crypto_compare_digest` in Python).
-3. If `hmac-enabled` is true for the server, also verify
-   `X-Server-Signature` — see §2.1.
+- `platform.game` = `minecraft`, `software` = server name + Bukkit version, `plugin` = `FluteMCLink/<version>`.
+- `full` is always `true`: `players` is the complete list of online v4 players, each with `name`, `ping`,
+  `groups` (LuckPerms, else empty) and `extra`.
+- `extra.flutemclink`: `world`, `balance` (Vault), `playtime_ticks`, `skin` (SkinsRestorer), `essentials`
+  (`muted`, `jailed` — only when set), `placeholders` (see `track_placeholders` below).
+  Other plugins add `extra.<namespace>` through `DataContributor`.
+- `metrics`: `tps`, `mspt`, `ram_used_mb`, `ram_max_mb`, `map` (first world), `hostname` (MOTD without
+  colour codes), `version`.
+- `capabilities.link` = `true`; `capabilities.menu` only while `menu.enabled: true`.
 
-If any check fails, return `401 Unauthorized` with an empty body.
+### Optional `data` keys read from the sync response
 
-### 2.1 HMAC-SHA256 signature
+Nothing in core sends these; a site module may add them (`LINK_SYNC_CONTRIBUTOR`).
 
-When the plugin has `hmac-enabled: true` in its config, it additionally
-sends:
+| Key | Shape | Used for |
+|---|---|---|
+| `vote_goal` | `{current, target, reward, period, resets_at (unix s)}` | `%flutelink_vote_goal_*%` |
+| `site_balances` | `{"<uuid>": 12.5, …}` | `%flutelink_site_balance%` |
+| `track_placeholders` | `["%vault_eco_balance%", …]` | resolved per player into `extra.flutemclink.placeholders` (PlaceholderAPI) |
 
-```
-X-Server-Signature: hex(hmac_sha256(raw_request_body, server_token))
-```
+## Actions
 
-Reference PHP:
+`platform.capabilities.actions` lists only what this server can run right now:
 
-```php
-$expected = hash_hmac('sha256', $request->getContent(), $server->token);
-if (!hash_equals($expected, $request->header('X-Server-Signature') ?? '')) {
-    abort(401);
-}
-```
+| Action | Implementation | Needs |
+|---|---|---|
+| `raw` | `Bukkit.dispatchCommand` as console; `false` → failed `Unknown command` | — |
+| `player.kick` | kick with `reason`; player offline → `done` (nothing to do) | — |
+| `message.player` | chat message | player online |
+| `message.broadcast` | chat message to everyone | — |
+| `message.title` | title + subtitle; `fade_in`/`stay`/`fade_out` in ticks (10/70/20) | player online |
+| `notify.player` | title + chat line | player online |
+| `ban.apply` | `litebans:ban <name> [duration] [reason]` with LiteBans, vanilla profile ban list otherwise (EssentialsX reads that list); online player is kicked | — |
+| `ban.lift` | `litebans:unban <name>` or vanilla pardon | — |
+| `group.add` / `group.remove` | LuckPerms API; `expires_at` → temporary group; works for offline players | LuckPerms |
+| `economy.deposit` / `economy.withdraw` | Vault, `amount > 0`; works for offline players | Vault + economy provider |
+| `admin.reload`, `vip.reload` | no-op → `done` (nothing cached here) | — |
+| `menu.refresh` | drops cached menus (the player's, or all) | — |
 
-The plugin signs the *exact* byte stream sent on the wire, so the CMS must
-verify it before any middleware that re-parses or re-serialises the body.
-Laravel: use `$request->getContent()`, not `$request->input()`.
+`comms.*` and any unknown name → `failed: unsupported_action`. Missing / malformed arguments →
+`failed: invalid_args`. Text accepts `&` colour codes.
 
----
+## Delivery
 
-## 3. Rate limiting
+- Commands are parsed from `sync.commands` into a local queue and run on the main thread,
+  `commands-per-tick` per tick.
+- `delay` is honoured; after `expires_at` a command is acked `failed: expired` without running.
+- `require_online` with the player away → ack `deferred` (`player_offline`, `retry_in: 60`) once; the command
+  stays in the local queue and runs when the player joins. The same happens for actions that need an online
+  player (`message.player`, `message.title`, `notify.player`) even without `require_online`.
+- Ids executed successfully are remembered for 24 h; a re-delivered id is acked `done` without running
+  again. A re-delivered id still in the queue gets its new `claim_token` (and, while it waits for its player,
+  another `deferred` ack). An action for a player without a Minecraft identity fails `invalid_args`.
+- Queue, unsent acks and the dedupe list are saved to `plugins/FluteMCLink/queue.json` after every change
+  (`persistent-queue`).
 
-Recommended server-side throttling (Laravel example):
+## Events sent
 
-```php
-Route::middleware(['throttle:120,1'])->group(function () { ... });
-```
+| Type | When | `data` |
+|---|---|---|
+| `player.join` | join | `{}` |
+| `player.quit` | quit | `session_seconds` |
+| `player.chat` | chat, only with `events.chat: true` | `message` |
+| `vote` | NuVotifier vote (`events.votes`) | `service`; identity only if the voter's UUID is known to the server |
+| `ban.issued` | LiteBans ban, or vanilla: a kick of a player on the ban list (`events.bans`) | `reason`, `by`, `expires_at` (unix s or null), `source` (`litebans`/`vanilla`), `ip_ban` (LiteBans) |
+| `ban.lifted` | LiteBans unban only | `by`, `reason`, `source` |
 
-The plugin never makes more than one sync cycle in flight; bursts come from
-player join/quit events triggering an extra sync the tick after.
+Plus anything other plugins send through `FluteLinkAPI.sendEvent`. Up to 1000 events are buffered while
+the site is unreachable (oldest dropped first); a batch refused with a non-retryable 4xx is dropped.
 
----
+## Menu
 
-## 4. Endpoints
-
-All endpoints are rooted at
-`{{ web-url }}/api/minecraft/servers/{{ server-id }}/…`.
-
-### 4.1 `POST /sync`
-
-The main polling endpoint. The plugin sends a state snapshot and expects
-commands / balance updates / kicks / announcements in return.
-
-**Request body:**
-
-```json
-{
-  "server_id": 7,
-  "players_online": 2,
-  "players_max": 100,
-  "tps": 19.98,
-  "ram_used": 2048,
-  "ram_max": 8192,
-  "uptime_seconds": 3600,
-  "full_snapshot": true,
-  "players": [
-    {
-      "uuid": "e0aab4fa-f361-4b6f-9a64-f7b2a9fa9cd5",
-      "name": "Steve",
-      "ip": "198.51.100.4",
-      "ping": 34,
-      "world": "world",
-      "groups": ["default", "vip"],
-      "balance": 5000.0,
-      "playtime_ticks": 144000
-    }
-  ],
-  "version": "1.0.0",
-  "server_software": "Paper 1.20.6-139-main",
-  "timestamp": 1710000000
-}
-```
-
-* `full_snapshot` is `true` only on the first sync after plugin start /
-  reload. Use it as a cue to reset cached state on the CMS side.
-* `groups` is omitted (empty list) when LuckPerms is not installed.
-* `balance` is `null` when no Vault provider is registered.
-* `playtime_ticks` is Bukkit's `PLAY_ONE_MINUTE` statistic — 20 ticks = 1s.
-
-**Response body:**
+Rendered as a 6-row chest: 45 items per page, bottom row = navigation (back 45, previous 48, close 49,
+next 50). Reported capabilities:
 
 ```json
-{
-  "status": "ok",
-  "timestamp": 1710000000,
-  "commands": [
-    {
-      "id": 42,
-      "player_uuid": "e0aab4fa-f361-4b6f-9a64-f7b2a9fa9cd5",
-      "player_name": "Steve",
-      "command": "give {player} diamond 64",
-      "require_online": true
-    }
-  ],
-  "balance_updates": {
-    "e0aab4fa-f361-4b6f-9a64-f7b2a9fa9cd5": 100.0,
-    "Alex": -50.0
-  },
-  "group_updates": {
-    "e0aab4fa-f361-4b6f-9a64-f7b2a9fa9cd5": ["default", "vip"]
-  },
-  "kicks": {
-    "Alex": "&cYou were banned on our website."
-  },
-  "vote_goal": {
-    "current": 327,
-    "target": 500,
-    "reward": "Diamond Helmet for everyone online",
-    "period": "monthly",
-    "resets_at": 1730419200
-  },
-  "announcements": [
-    { "id": 7, "type": "broadcast", "message": "&aRaffle winner: Steve!" }
-  ],
-  "next_sync": 30,
-  "maintenance": false
-}
+{"images": false, "descriptions": true, "html": false, "qr": false, "colors": true,
+ "input": false, "max_items_per_page": 45, "max_title_len": 32}
 ```
 
-* Every collection field is optional — omit or send `null` to mean "none".
-* `status` must be `"ok"`. Anything else is treated as a soft failure and
-  logged, but does not trigger a reconnect.
-* `balance_updates` values are *deltas* — positive deposits, negative
-  withdraws. Apply them against Vault's current balance.
-* `group_updates` is *informational*: the plugin does not write to
-  LuckPerms itself. If you want to add/remove a group, queue a
-  `lp user <player> parent add <group>` command instead.
-* `kicks` immediately disconnects the listed players if they are online.
-* `announcements[].type` ∈ `broadcast | player | actionbar | title`.
-  Legacy-color codes (`&a`, `&#ff0000`, …) are understood.
-* `vote_goal` is optional. Fields: `current`, `target`, `reward`,
-  `period`, `resets_at` (epoch seconds) — all nullable. The plugin
-  caches the latest goal and exposes it as `%flutelink_vote_goal_*%`
-  placeholders. Omit the field or send `null` to clear the cache.
-* `next_sync` is advisory — the plugin ignores it in 1.0.0 but may respect
-  it in future versions.
-* `maintenance: true` suppresses command execution on the plugin side until
-  the next non-maintenance response.
-
-### 4.2 `POST /commands/executed`
-
-Batch reports the outcome of commands pulled in previous sync cycles.
-
-**Request body:**
-
-```json
-{
-  "items": [
-    { "id": 42, "status": "executed", "reason": null },
-    { "id": 43, "status": "failed",   "reason": "player_offline" }
-  ]
-}
-```
-
-* `status` ∈ `executed | failed`.
-* `reason` (nullable) is a short machine-readable token —
-  `player_offline`, `dispatch_returned_false`, `<JavaExceptionClass>`.
-* The CMS should mark the row accordingly in the `command_queue` table.
-  Once reported, a command must not be resent.
-
-**Response:** any 2xx is treated as success. Body is ignored.
-
-### 4.3 `POST /link`
-
-Associates an in-game player with a CMS website account using a short-lived
-one-time code the user copied from their profile page.
-
-**Request body:**
-
-```json
-{
-  "uuid": "e0aab4fa-f361-4b6f-9a64-f7b2a9fa9cd5",
-  "name": "Steve",
-  "code": "ABCD-1234"
-}
-```
-
-**Response body:**
-
-```json
-{
-  "status": "ok",
-  "website_user": "steve42",
-  "message": "Linked successfully."
-}
-```
-
-On failure:
-
-```json
-{
-  "status": "error",
-  "message": "Invalid or expired code."
-}
-```
-
-The plugin echoes `website_user` or `message` back to the player in chat.
-
-### 4.4 `POST /ban`
-
-Notification of a local ban / unban. Fire-and-forget.
-
-**Request body:**
-
-```json
-{
-  "action": "ban",
-  "uuid": "...",
-  "name": "Alex",
-  "reason": "cheating",
-  "banned_by": "CONSOLE",
-  "expires_at": 1710100000
-}
-```
-
-* `action` ∈ `ban | unban`.
-* `expires_at` is Unix seconds; `null` means permanent.
-
-### 4.5 `POST /event`
-
-Generic event stream for audit-log / newsfeed / discord-webhook use cases.
-
-**Request body:**
-
-```json
-{
-  "type": "player_join",
-  "uuid": "...",
-  "name": "Steve",
-  "timestamp": 1710000000,
-  "data": { "ip": "198.51.100.4" }
-}
-```
-
-Built-in types emitted by the plugin:
-
-| `type`          | `data`                                |
-|-----------------|---------------------------------------|
-| `player_join`   | `{ "ip": "..." }`                     |
-| `player_quit`   | `{ "session_seconds": 1234 }`         |
-| `player_chat`   | `{ "message": "..." }` (opt-in)       |
-
-CMS-side behaviour is entirely its own — the plugin does not read the
-response body; any 2xx is treated as success.
-
----
-
-## 5. Reference database schema (Flute CMS side)
-
-```sql
-CREATE TABLE servers (
-  id              BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
-  name            VARCHAR(64)  NOT NULL,
-  url             VARCHAR(255) NOT NULL,
-  token           VARCHAR(128) NOT NULL,
-  is_online       TINYINT(1)   NOT NULL DEFAULT 0,
-  last_sync_at    TIMESTAMP    NULL,
-  players_online  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-  players_max     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-  tps             DECIMAL(4,2) NULL,
-  ram_used_mb     INT          NULL,
-  ram_max_mb      INT          NULL,
-  created_at      TIMESTAMP    NOT NULL,
-  updated_at      TIMESTAMP    NOT NULL,
-  UNIQUE KEY uq_servers_token (token)
-);
-
-CREATE TABLE server_command_queue (
-  id           BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
-  server_id    BIGINT UNSIGNED NOT NULL,
-  player_uuid  CHAR(36)     NULL,
-  player_name  VARCHAR(16)  NULL,
-  command      TEXT         NOT NULL,
-  require_online TINYINT(1) NOT NULL DEFAULT 0,
-  status       ENUM('pending','executed','failed') NOT NULL DEFAULT 'pending',
-  attempts     INT UNSIGNED NOT NULL DEFAULT 0,
-  reason       VARCHAR(64)  NULL,
-  created_at   TIMESTAMP    NOT NULL,
-  executed_at  TIMESTAMP    NULL,
-  INDEX ix_queue_pending (server_id, status, id)
-);
-
-CREATE TABLE server_transactions (
-  id           BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
-  server_id    BIGINT UNSIGNED NOT NULL,
-  user_id      BIGINT UNSIGNED NULL,      -- CMS user that triggered it
-  player_uuid  CHAR(36),
-  player_name  VARCHAR(16),
-  product_id   BIGINT UNSIGNED NULL,
-  amount       DECIMAL(10,2) NULL,
-  currency     CHAR(3)       NULL,
-  queue_ids    JSON          NULL,        -- id(s) in server_command_queue
-  status       ENUM('pending','sent','executed','failed') NOT NULL DEFAULT 'pending',
-  created_at   TIMESTAMP     NOT NULL,
-  executed_at  TIMESTAMP     NULL,
-  INDEX ix_tx_status (server_id, status)
-);
-
-CREATE TABLE server_online_players (
-  server_id   BIGINT UNSIGNED NOT NULL,
-  player_uuid CHAR(36)   NOT NULL,
-  player_name VARCHAR(16) NOT NULL,
-  joined_at   TIMESTAMP  NOT NULL,
-  updated_at  TIMESTAMP  NOT NULL,
-  world       VARCHAR(64) NULL,
-  ping        SMALLINT   NULL,
-  PRIMARY KEY (server_id, player_uuid)
-);
-
-CREATE TABLE server_bans (
-  id           BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
-  server_id    BIGINT UNSIGNED NOT NULL,
-  player_uuid  CHAR(36)    NOT NULL,
-  player_name  VARCHAR(16) NOT NULL,
-  reason       TEXT        NULL,
-  banned_by    VARCHAR(64) NULL,
-  expires_at   TIMESTAMP   NULL,
-  unbanned_at  TIMESTAMP   NULL,
-  created_at   TIMESTAMP   NOT NULL,
-  INDEX ix_bans_server_uuid (server_id, player_uuid)
-);
-
-CREATE TABLE server_link_codes (
-  id          BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
-  user_id     BIGINT UNSIGNED NOT NULL,       -- CMS user
-  code        VARCHAR(16) NOT NULL,
-  expires_at  TIMESTAMP   NOT NULL,
-  consumed    TINYINT(1)  NOT NULL DEFAULT 0,
-  UNIQUE KEY uq_link_codes_code (code)
-);
-
-CREATE TABLE user_minecraft_accounts (
-  user_id      BIGINT UNSIGNED NOT NULL,
-  server_id    BIGINT UNSIGNED NOT NULL,
-  player_uuid  CHAR(36) NOT NULL,
-  player_name  VARCHAR(16) NOT NULL,
-  linked_at    TIMESTAMP NOT NULL,
-  PRIMARY KEY (user_id, server_id)
-);
-```
-
----
-
-## 6. Security checklist for CMS implementers
-
-1. **Use `hash_equals` / constant-time comparisons** for `X-Server-Token`
-   and `X-Server-Signature`. A plain `==` is vulnerable to timing attacks.
-2. **Verify the HMAC against the raw body** (`php://input`,
-   `$request->getContent()`) before any JSON parse middleware runs.
-3. **Enforce HTTPS** in production. HTTP leaks the token.
-4. **Rate-limit per server id**, not per IP. Minecraft servers can be
-   behind load balancers.
-5. **Sanitise commands** before inserting into `server_command_queue`.
-   Never concatenate user input into the command string.
-6. **Use queue.command `TEXT` column with LIMIT 4096 chars** to avoid
-   gigantic queue rows that can OOM the plugin queue.
-7. **Soft-delete reported commands** — keep them for at least 24 h so an
-   admin can audit "what was executed for whom".
-8. **Do not trust `player_uuid` on `/link`**: the plugin guarantees the
-   UUID belongs to the caller, so this is safe, but still keep an
-   invalidation path (`UPDATE user_minecraft_accounts SET player_uuid=NULL`)
-   in case of account disputes.
-9. **Log `IP`** from the HTTP layer (`X-Forwarded-For` when appropriate) in
-   addition to the plugin-provided `ip` field — the plugin cannot be
-   trusted for forensic detail.
-10. **Rotate the token** on suspicion of compromise — the plugin reads
-    `token` from `config.yml`, so ops flow is: rotate in CMS → paste into
-    config → `/flutelink reload`.
-
----
-
-## 7. Versioning
-
-This document describes **protocol version 1** as implemented by plugin
-1.0.0. Future additive changes (new endpoints, new optional fields) do not
-require a version bump; a breaking change will introduce
-`Accept-Version: 2` negotiation and a parallel `/api/minecraft/v2/…` path.
+- Item material: `icon_game` (a Material name), else the generic `icon` map (`user` → player head,
+  `coins` → gold nugget, `crown` → golden helmet, `star` → nether star, `shop` → emerald, …), else
+  book (page) / paper (button) / oak sign (info).
+- Name = `label`; lore = `description`, `price_label`, and `reason` for disabled items. Toggles are
+  lime / grey dye. A page's own `description` is shown on the close button.
+- `confirm` actions and `result: confirm` answers open a Confirm / Cancel dialog, then repost with
+  `payload.confirmed = true`. Every post carries a fresh `request_id`.
+- Answers: `message` → chat, `notify` → title, `open_url` → clickable chat link (inventory closes),
+  `refresh` → refetch and stay on the same page, `unknown_menu_item` → refetch.
+- The menu tree is cached per player until `menu_version` changes, `menu.refresh` arrives, the player
+  quits, or links an account.
+- `menu_enabled: false`, `enabled: false` or `feature_disabled` → `/menu` answers `menu.disabled`.
+- The plugin never charges or executes a menu action itself; the site does, and delivery commands arrive
+  with the next sync.

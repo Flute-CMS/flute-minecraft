@@ -1,81 +1,66 @@
 # FluteMCLink
 
-Paper plugin that bridges a Minecraft server with [Flute CMS](https://flute-cms.com). Syncs online players, executes queued commands from the web panel, pushes game events, and lets players link their in-game account to the website. Built for web dashboards, shop fulfilment, and admin panels.
+Paper plugin that connects a Minecraft server to [Flute CMS](https://flute-cms.com) through the
+**Flute Game Link API v1**. The plugin only makes outbound HTTPS calls to the site — no open ports on the
+game server.
 
-**Works on:** Paper 1.20.1 -- 1.21.x (Purpur / Pufferfish / Folia), Java 17+. Also runs on Mohist / Magma / Arclight (Forge hybrid) and Banner (Fabric hybrid).
-
----
+Version **1.1.0**.
 
 ## Features
 
-- **Periodic sync** (every 30 s) -- online players, TPS, RAM, uptime pushed to the CMS; commands, balance deltas, kicks, and announcements pulled back
-- **Player event stream** -- join / quit / chat events pushed in real time
-- **Account linking** -- `/flutelink link <code>` ties the in-game account to the website profile
-- **Economy bridge** (Vault) -- balance deposits applied from the web shop
-- **LuckPerms / Essentials / SkinsRestorer / LiteBans** -- group sync, mute/jail state, skin texture, ban list
-- **PlaceholderAPI expansion** -- expose CMS data as `%flutelink_*%` placeholders
-- **HMAC-signed requests** -- every API call is signed with a shared secret
-- **Persistent command queue** -- commands survive server restarts, rate-limited per tick
-- **DataContributor SPI** -- third-party plugins can inject custom data into the sync payload without forking
-- **Bukkit API** -- `FluteLinkAPI` service, `FluteLinkSyncEvent`, `PlayerLinkedEvent`
-
----
+| | |
+|---|---|
+| **Command delivery** | Console commands and typed actions (kick, message, title, group, economy, ban…) queued by the site arrive with the sync and are acknowledged. At-least-once delivery, 24 h dedupe, restart-safe queue. |
+| **Account linking** | `/link <code>` ties the Minecraft account to a site account; `/login` gives a one-time sign-in link; `/balance` shows the site balance. |
+| **In-game menu** | `/menu` opens the site's menu (shop, profile, settings) as a chest GUI. The site builds it and charges for it; the plugin only renders it. |
+| **Server state** | Online players (with LuckPerms groups), TPS, MSPT, RAM, uptime, map, MOTD in every sync. |
+| **Events** | Join, quit, votes (NuVotifier), bans (LiteBans or vanilla), optional chat. |
+| **Integrations** | Vault, LuckPerms, LiteBans, EssentialsX, SkinsRestorer, PlaceholderAPI, NuVotifier — all optional. |
+| **Security** | Bearer token per server; optional HMAC-SHA256 request signing. |
+| **Developer API** | `FluteLinkAPI` service, `FluteLinkSyncEvent`, `PlayerLinkedEvent`, `DataContributor`. |
 
 ## Quick start
 
-1. Drop `FluteMCLink-1.0.0.jar` into your server's `plugins/` folder.
-2. Start the server once, then stop it.
-3. In your Flute CMS admin panel, create a server record and copy the server id + token.
-4. Start the server again. In console:
+1. Put `FluteMCLink-1.1.0.jar` into `plugins/` and start the server.
+2. On the site: **Admin → Servers → your server → Flute Link**, copy the token (`flute_srv_…`).
+3. In the server console:
    ```
-   /flutelink setup https://your-cms.example.com 1 <your-token>
+   flutelink setup https://your-site.example flute_srv_<48 hex>
    ```
-5. Verify: you should see `Connection OK -- syncing every 30s`.
+4. You should see `✔ Connected (site server #N).` Check any time with `/flutelink status`.
 
 Full walk-through: [docs/INSTALLATION.md](docs/INSTALLATION.md).
-
----
 
 ## Documentation
 
 | File | Covers |
 |---|---|
-| [docs/INSTALLATION.md](docs/INSTALLATION.md) | step-by-step install |
-| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | every config key explained |
-| [docs/COMMANDS.md](docs/COMMANDS.md) | every command |
-| [docs/PROTOCOL.md](docs/PROTOCOL.md) | wire protocol, CMS-side reference |
-| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Vault / LuckPerms / SkinsRestorer / Essentials / LiteBans |
-| [docs/PLACEHOLDERS.md](docs/PLACEHOLDERS.md) | PlaceholderAPI expansion |
-| [docs/API.md](docs/API.md) | public API for third-party plugins |
-| [docs/SECURITY.md](docs/SECURITY.md) | HMAC, token rotation, hardening |
-| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Minecraft / Java version matrix |
-| [docs/HYBRID_SERVERS.md](docs/HYBRID_SERVERS.md) | Forge / Fabric hybrid servers |
-| [docs/MIGRATION.md](docs/MIGRATION.md) | migrate from AzLink / Tebex / NamelessMC |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | common issues |
-
----
+| [INSTALLATION](docs/INSTALLATION.md) | install, connect, verify |
+| [CONFIGURATION](docs/CONFIGURATION.md) | every `config.yml` key, `messages.yml` |
+| [COMMANDS](docs/COMMANDS.md) | player and admin commands, permissions |
+| [PROTOCOL](docs/PROTOCOL.md) | how this plugin implements Game Link v1 (spec lives in Flute CMS) |
+| [INTEGRATIONS](docs/INTEGRATIONS.md) | Vault, LuckPerms, LiteBans, EssentialsX, SkinsRestorer, NuVotifier |
+| [PLACEHOLDERS](docs/PLACEHOLDERS.md) | `%flutelink_*%` PlaceholderAPI expansion |
+| [API](docs/API.md) | public API for other plugins |
+| [SECURITY](docs/SECURITY.md) | token, request signing, hardening |
+| [COMPATIBILITY](docs/COMPATIBILITY.md) | server software / Java matrix |
+| [HYBRID_SERVERS](docs/HYBRID_SERVERS.md) | Mohist, Magma, Arclight, Banner |
+| [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | error codes, common problems |
+| [PUBLISHING](docs/PUBLISHING.md) | releasing to Modrinth |
 
 ## Requirements
 
-- Paper 1.20.1+ (or Purpur / Pufferfish / Folia)
-- Java 17+
-- [Flute CMS](https://flute-cms.com) instance with a server record
+- Paper 1.20.4+ (or a Paper fork / supported hybrid), Java 17+.
+- Online-mode server (or a proxy with UUID forwarding): players need Mojang UUIDs.
+- A Flute CMS site with Game Link v1 and a server record.
 
-Optional: Vault, LuckPerms, PlaceholderAPI, EssentialsX, SkinsRestorer, LiteBans.
-
----
-
-## Building from source
+## Building
 
 ```bash
-./gradlew shadowJar
-# -> build/libs/FluteMCLink-<version>.jar
+./gradlew build          # JDK 21 toolchain, bytecode 17
+# → build/libs/FluteMCLink-1.1.0.jar
 ```
-
-Requires Java 17+. The Gradle wrapper pulls what it needs on first run.
-
----
 
 ## License
 
-MIT -- see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).

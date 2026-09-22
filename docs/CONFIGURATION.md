@@ -1,159 +1,74 @@
-# Configuration reference
+# Configuration
 
-Every key in `plugins/FluteMCLink/config.yml`, what it does, the default,
-and when you'd want to change it.
+`plugins/FluteMCLink/config.yml`. Apply changes with `/flutelink reload` (restarts every service; waiting
+commands are saved and restored).
 
----
+## Connection
 
-## Core connection
+| Key | Default | Meaning |
+|---|---|---|
+| `web-url` | `""` | Site URL, `http://` or `https://`. Trailing slashes are stripped; a sub-directory install is fine. |
+| `token` | `""` | Per-server token `flute_srv_<48 hex>` from Admin → Servers → server → Flute Link. |
+| `sign-requests` | `false` | Sign every request (HMAC-SHA256). Turn on together with **Require signature** in the admin. See [SECURITY](SECURITY.md). |
 
-| Key           | Default | What it means |
-|---------------|---------|---------------|
-| `web-url`     | `""`    | Base URL of your CMS. `https://example.com` — no trailing slash. |
-| `token`       | `""`    | Long random string issued by the CMS when you added the server record. 16+ chars required. |
-| `server-id`   | `0`     | Numeric id of your server in the CMS `servers` table. Must be > 0 or the plugin refuses to start. |
+The plugin is "configured" when `web-url` starts with `http(s)://` and `token` is non-empty.
+`/flutelink setup <url> <token>` writes both keys for you.
 
-Run `/flutelink setup <url> <server-id> <token>` to fill these without
-hand-editing.
+There is no sync-interval key: the site sets it with `next_sync` (5–10 s while commands wait, 30–60 s
+otherwise).
 
----
+## Delivery
 
-## Networking
+| Key | Default | Meaning |
+|---|---|---|
+| `commands-per-tick` | `5` | Commands executed per server tick (min 1). |
+| `persistent-queue` | `true` | Keep waiting commands, unsent acks and the 24 h dedupe list in `plugins/FluteMCLink/queue.json`. Turn off only if you accept re-running or losing commands after a crash. |
+| `max-queue-size` | `10000` | Commands held locally (min 100). When full, new ones are not taken and the site re-offers them later. |
+| `http.connect-timeout` | `10` | Seconds. |
+| `http.read-timeout` | `15` | Seconds. |
+| `http.call-timeout` | `20` | Seconds, whole request. |
 
-| Key                    | Default | Notes |
-|------------------------|---------|-------|
-| `sync-interval`        | `30`    | Seconds between sync cycles. Lower = more responsive (but more CMS load). Min 5. |
-| `commands-per-tick`    | `5`     | Max commands dispatched per server tick (20 ticks = 1 second). Raise if you have huge shop deliveries and lag isn't a concern. |
-| `http.connect-timeout` | `10`    | Seconds. |
-| `http.read-timeout`    | `15`    | Seconds. |
-| `http.call-timeout`    | `20`    | Seconds. Total upper bound per call. |
-| `hmac-enabled`         | `true`  | Sign request bodies with HMAC-SHA256. **Leave this on.** Your CMS must verify the `X-Server-Signature` header. |
-| `persistent-queue`     | `true`  | Keep pending commands in `plugins/FluteMCLink/queue.json` across restarts. |
-| `max-queue-size`       | `10000` | Ceiling on in-memory pending commands; excess is dropped with a warning. |
+## Menu
 
----
+| Key | Default | Meaning |
+|---|---|---|
+| `menu.enabled` | `true` | `false` turns the chest menu off locally and stops reporting menu capabilities, so the site never offers it. The site can also switch it off per server (`menu_enabled`). |
 
-## Migration knobs
+## Events
 
-Use these when pointing at a CMS that uses a different endpoint layout
-(AzLink, Tebex, NamelessMC, custom backend). See
-[MIGRATION.md](MIGRATION.md) for ready-made snippets.
+| Key | Default | Meaning |
+|---|---|---|
+| `events.chat` | `false` | Send `player.chat` for every chat message. Verbose on busy servers. |
+| `events.bans` | `true` | Send `ban.issued` / `ban.lifted` (LiteBans; vanilla ban list otherwise). |
+| `events.votes` | `true` | Send `vote` (NuVotifier). |
 
-### `api-paths`
-
-Override the URL suffix of each endpoint. `{id}` is replaced with
-`server-id` at request time.
-
-```yaml
-api-paths:
-  sync:              "/api/minecraft/servers/{id}/sync"
-  commands-executed: "/api/minecraft/servers/{id}/commands/executed"
-  link:              "/api/minecraft/servers/{id}/link"
-  ban:               "/api/minecraft/servers/{id}/ban"
-  event:             "/api/minecraft/servers/{id}/event"
-```
-
-### `placeholder-style`
-
-Which wrapper the plugin recognises in CMS-sent commands.
-
-```yaml
-placeholder-style: curly   # {player}, {uuid}  (default, Tebex)
-# or
-placeholder-style: percent # %player%, %uuid%  (AzLink / PlaceholderAPI)
-```
-
----
+`player.join` / `player.quit` are always sent.
 
 ## Integrations
 
-Each bridge auto-detects its target plugin. The flags below let you
-disable attachment even if the plugin is installed.
+Each one is used only when the plugin is installed; set `false` to ignore it.
 
-```yaml
-integrations:
-  economy: true        # Vault — read balances, apply deltas
-  luckperms: true      # LuckPerms — player groups in sync
-  skinsrestorer: true  # SkinsRestorer — skin texture value+signature
-  litebans: true       # LiteBans — detected for status display
-  essentials: true     # EssentialsX — mute/jail state
-```
+| Key | Default | Plugin | Used for |
+|---|---|---|---|
+| `integrations.economy` | `true` | Vault + economy | `economy.deposit` / `economy.withdraw`, balance in `players[].extra` |
+| `integrations.luckperms` | `true` | LuckPerms | `group.add` / `group.remove`, `players[].groups` |
+| `integrations.litebans` | `true` | LiteBans | `ban.apply` / `ban.lift` through LiteBans, ban events |
+| `integrations.skinsrestorer` | `true` | SkinsRestorer | skin texture in `players[].extra` |
+| `integrations.essentials` | `true` | EssentialsX | mute / jail flags in `players[].extra` |
 
-See [INTEGRATIONS.md](INTEGRATIONS.md) for what each one actually does
-on the wire.
+Details: [INTEGRATIONS](INTEGRATIONS.md).
 
----
+## Misc
 
-## Feature flags
+| Key | Default | Meaning |
+|---|---|---|
+| `track-playtime` | `true` | Add the `PLAY_ONE_MINUTE` statistic (ticks) to `players[].extra`. |
+| `debug` | `false` | Log every request (method, path, body) and response. The token is never logged, but bodies contain player data. |
 
-```yaml
-metrics-enabled: true    # Include TPS/RAM/player list in every sync.
-push-chat-events: false  # POST /event with type=player_chat on chat messages.
-                         # Off by default — verbose on busy servers.
-push-bans: true          # Push local bans to /ban endpoint.
-track-playtime: true     # Read PLAY_ONE_MINUTE statistic for each player.
-```
+## messages.yml
 
----
+Every player-facing string. Legacy `&` colours (`&a`, `&#ff0000`) and MiniMessage tags both work;
+`{prefix}` inserts the `prefix` key. A key missing from your file falls back to the jar's default, so
+partial overrides are safe. Reloaded by `/flutelink reload`.
 
-## Debug
-
-```yaml
-debug: false             # Log every request and response body to console.
-                         # Turn on when the CMS-side logs show nothing and
-                         # you need to see what the plugin is actually sending.
-```
-
-Remember to turn `debug` off again in production — it writes a LOT of
-lines per sync cycle.
-
----
-
-## Example: AzLink-compatible config
-
-```yaml
-web-url: "https://your-azuriom.example.com"
-token:   "<AzLink site key>"
-server-id: 1
-
-hmac-enabled: false            # AzLink doesn't sign
-placeholder-style: percent     # AzLink uses %player%
-
-api-paths:
-  sync:              "/api/azlink/"
-  commands-executed: "/api/azlink/"
-  link:              "/api/azlink/user/verify"
-  ban:               "/api/azlink/ban"
-  event:             "/api/azlink/event"
-
-integrations:
-  economy: true
-  luckperms: false
-  skinsrestorer: false
-```
-
----
-
-## Applying changes
-
-Every change requires either:
-
-1. `/flutelink reload` in-game / console. Services restart immediately
-   without a server restart. **Preferred.**
-2. Full server restart.
-
-Hot-reload is safe — the plugin stops its tasks, closes HTTP connections,
-persists the queue to disk, then re-reads config and starts over.
-
----
-
-## What's intentionally NOT configurable
-
-- **Command name** (`/flutelink`). Add a Bukkit alias in the server's
-  own `commands.yml` if you want `/fl`.
-- **Private key algorithm** — HMAC-SHA256 is the only option. Mismatched
-  algorithms are a foot-gun; we pick the secure default.
-- **JSON → XML / protobuf** — no. JSON is fast enough and the CMS side
-  reads it natively.
-- **Sync interval below 5 seconds**. That would flood the CMS and buys
-  you nothing over event-driven sync (which fires on join/quit).
+Menu labels, prices and descriptions are not here — they come from the site in the player's locale.
