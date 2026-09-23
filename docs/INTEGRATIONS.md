@@ -57,6 +57,14 @@ Vault.
 Sends the current skin texture so the site can render the in-game skin. Silently reports nothing when the
 SkinsRestorer API is missing or has changed shape.
 
+The other way — site skins in game — is not automatic. When the site's Minecraft module serves skins
+(`minecraft.skin_api` in the sync data, e.g. `https://site/api/skin-api`), point SkinsRestorer at the PNG URL:
+players run `/skin url https://site/api/skin-api/skins/<name>.png [classic|slim]`, an admin
+`/sr set <player> https://site/api/skin-api/skins/<name>.png` (syntax differs between SkinsRestorer versions —
+check `/sr help`). `https://site/api/skin-api/profile/<name>` tells whether the player has a custom skin
+(`skin.default`) and its model (`skin.slim`). SkinsRestorer uploads URL skins through MineSkin, so each change
+takes a few seconds and is rate-limited.
+
 ## NuVotifier
 
 Listens to `VotifierEvent` (wired by reflection; the plugin runs without NuVotifier). Each vote becomes a
