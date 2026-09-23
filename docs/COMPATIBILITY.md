@@ -36,7 +36,7 @@ forwards real UUIDs:
 |---|---|
 | Velocity (modern forwarding) | ✅ install the plugin on each backend, not on the proxy |
 | BungeeCord / Waterfall (IP forwarding) | ✅ same |
-| Offline mode without forwarding | ❌ players cannot be linked or reported — see [TROUBLESHOOTING](TROUBLESHOOTING.md#offline-mode-uuids) |
+| Offline mode without forwarding | ✅ `minecraft_offline` identities; the site admin must set the auth mode — see [TROUBLESHOOTING](TROUBLESHOOTING.md#offline-mode-servers) |
 
 Every backend gets its own server record and token on the site.
 

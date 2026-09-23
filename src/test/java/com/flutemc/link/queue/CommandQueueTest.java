@@ -58,6 +58,14 @@ class CommandQueueTest {
     }
 
     @Test
+    void offlineIdentityIsTakenForTheMinecraftUuid() {
+        String offline = "b50ad385-829d-3141-a216-7e7d7539ba7f";
+        LinkCommand c = wire("{\"id\":1,\"kind\":\"raw\",\"command\":\"x\",\"player\":{\"identity\":"
+                + "{\"type\":\"minecraft_offline\",\"value\":\"" + offline + "\"}}}");
+        assertEquals(offline, c.playerUuid());
+    }
+
+    @Test
     void executedCommandIsAckedDoneWithItsClaimToken() {
         CommandQueue q = new CommandQueue(100, null, LOG);
         assertTrue(q.offer(raw(1, "a"), NOW));

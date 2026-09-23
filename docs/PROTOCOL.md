@@ -32,10 +32,12 @@ Acks always travel inside the next sync (`sync.acks`, ≤ 100 per sync); `/link/
 
 ## Identity
 
-`{"type": "minecraft", "value": "<dashed UUID>"}`, compact `minecraft:<uuid>` in URLs.
-Only **version-4 (Mojang) UUIDs** are sent. Offline-mode (v3, name-derived) players are left out of
-`players`, events carry no identity for them, and the player commands refuse with `common.offline-mode`.
-Behind Velocity / BungeeCord with UUID forwarding players have real v4 UUIDs and work normally.
+`{"type": "minecraft", "value": "<dashed UUID>"}`, compact `minecraft:<uuid>` in URLs. Version-3
+(offline-mode, name-derived) UUIDs are sent as `minecraft_offline`; everything else as `minecraft`. Commands
+addressed to either type are matched to the player's UUID. `platform.auth_mode` is `online` when
+`online-mode` is on or proxy forwarding is configured (spigot.yml `settings.bungeecord`, Paper
+`proxies.velocity.enabled` + `online-mode`), otherwise `offline`; the site enforces the admin's auth mode
+([TROUBLESHOOTING](TROUBLESHOOTING.md#offline-mode-servers)).
 
 ## Sync body
 

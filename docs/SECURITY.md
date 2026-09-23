@@ -49,8 +49,9 @@ imported into it.
 
 ## Players
 
-- Only Mojang (v4) UUIDs are linked or reported; offline-mode ids, which anyone can forge by picking a name,
-  are never sent.
+- Offline-mode ids, which anyone can forge by picking a name, are sent as a separate `minecraft_offline` type.
+  The site accepts them only on servers the admin marked offline, never merges them with Mojang accounts and,
+  without an auth plugin, refuses sign-in links, balance charges and account actions in the menu.
 - Link codes are single use, valid 10 minutes, limited to 5 attempts per player per minute by the site.
 - `/login` links are one-time and expire after ~10 minutes; accounts with 2FA still get the second factor.
 - Menu clicks send only the item id; the site rebuilds the menu for that player and rejects forged or stale

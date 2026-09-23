@@ -11,8 +11,10 @@ import com.flutemc.link.spi.DataContributor;
 import com.flutemc.link.util.TpsProvider;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
+import java.io.File;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,6 +39,7 @@ public final class ServerInfoService {
     private final FluteLinkAPIImpl api;
     private final SiteDataCache siteData;
     private final Logger log;
+    private final String authMode;
 
     public ServerInfoService(String pluginVersion, List<String> actions, boolean menu,
                              EconomyBridge economy, LuckPermsBridge luckPerms, SkinsRestorerBridge skins,
@@ -53,6 +56,7 @@ public final class ServerInfoService {
         this.api = api;
         this.siteData = siteData;
         this.log = log;
+        this.authMode = authMode(Bukkit.getOnlineMode(), new File("."));
     }
 
     public Map<String, Object> snapshot() {
@@ -65,7 +69,7 @@ public final class ServerInfoService {
 
         List<Map<String, Object>> players = new ArrayList<>();
         for (Player p : Bukkit.getOnlinePlayers()) {
-            if (Identity.isSupported(p.getUniqueId())) players.add(player(p));
+            players.add(player(p));
         }
         body.put("players", players);
         return body;
@@ -80,7 +84,34 @@ public final class ServerInfoService {
                 "game", "minecraft",
                 "software", Bukkit.getName() + " " + Bukkit.getBukkitVersion(),
                 "plugin", "FluteMCLink/" + pluginVersion,
+                "auth_mode", authMode,
                 "capabilities", caps);
+    }
+
+    /**
+     * {@code online} when the server authenticates with Mojang itself or sits behind a proxy with
+     * forwarding (spigot.yml {@code settings.bungeecord}, Paper Velocity forwarding in online mode).
+     * Read once per service start: proxy settings only change with a restart.
+     */
+    static String authMode(boolean onlineMode, File root) {
+        if (onlineMode) return "online";
+        try {
+            if (yml(root, "spigot.yml").getBoolean("settings.bungeecord")) return "online";
+            YamlConfiguration paper = yml(root, "config/paper-global.yml");
+            if (paper.getBoolean("proxies.velocity.enabled") && paper.getBoolean("proxies.velocity.online-mode")) {
+                return "online";
+            }
+            YamlConfiguration legacy = yml(root, "paper.yml");   // Paper < 1.19
+            if (legacy.getBoolean("settings.velocity-support.enabled")
+                    && legacy.getBoolean("settings.velocity-support.online-mode")) return "online";
+        } catch (RuntimeException ignored) {
+            // unreadable config: fall back to Bukkit's own view
+        }
+        return "offline";
+    }
+
+    private static YamlConfiguration yml(File root, String path) {
+        return YamlConfiguration.loadConfiguration(new File(root, path));
     }
 
     private static Map<String, Object> metrics() {

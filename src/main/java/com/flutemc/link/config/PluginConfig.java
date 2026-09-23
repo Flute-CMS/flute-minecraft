@@ -32,7 +32,6 @@ public final class PluginConfig {
     private final boolean trackPlaytime;
     private final boolean menuEnabled;
     private final boolean debug;
-    private final boolean allowOfflineUuids;
     private final boolean allowRaw;
     private final List<String> commandBlacklist;
 
@@ -61,7 +60,6 @@ public final class PluginConfig {
         this.trackPlaytime = b.trackPlaytime;
         this.menuEnabled = b.menuEnabled;
         this.debug = b.debug;
-        this.allowOfflineUuids = b.allowOfflineUuids;
         this.allowRaw = b.allowRaw;
         this.commandBlacklist = b.commandBlacklist;
     }
@@ -92,7 +90,6 @@ public final class PluginConfig {
                 .trackPlaytime(cfg.getBoolean("track-playtime", true))
                 .menuEnabled(cfg.getBoolean("menu.enabled", true))
                 .debug(cfg.getBoolean("debug", false))
-                .allowOfflineUuids(cfg.getBoolean("debug-allow-offline-uuids", false))
                 .allowRaw(cfg.getBoolean("raw-commands.allowed", true))
                 .commandBlacklist(cfg.isList("raw-commands.blacklist")
                         ? cfg.getStringList("raw-commands.blacklist") : DEFAULT_BLACKLIST)
@@ -136,7 +133,6 @@ public final class PluginConfig {
     public boolean trackPlaytime()        { return trackPlaytime; }
     public boolean menuEnabled()          { return menuEnabled; }
     public boolean debug()                { return debug; }
-    public boolean allowOfflineUuids()    { return allowOfflineUuids; }
     public boolean allowRaw()             { return allowRaw; }
     public List<String> commandBlacklist() { return commandBlacklist; }
 
@@ -161,7 +157,6 @@ public final class PluginConfig {
         private boolean trackPlaytime = true;
         private boolean menuEnabled = true;
         private boolean debug = false;
-        private boolean allowOfflineUuids = false;
         private boolean allowRaw = true;
         private List<String> commandBlacklist = DEFAULT_BLACKLIST;
 
@@ -185,7 +180,6 @@ public final class PluginConfig {
         public Builder trackPlaytime(boolean v)        { this.trackPlaytime = v; return this; }
         public Builder menuEnabled(boolean v)          { this.menuEnabled = v; return this; }
         public Builder debug(boolean v)                { this.debug = v; return this; }
-        public Builder allowOfflineUuids(boolean v)    { this.allowOfflineUuids = v; return this; }
         public Builder allowRaw(boolean v)             { this.allowRaw = v; return this; }
         public Builder commandBlacklist(List<String> v) { this.commandBlacklist = List.copyOf(v); return this; }
         public PluginConfig build()                    { return new PluginConfig(this); }

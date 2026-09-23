@@ -51,7 +51,8 @@ Full walk-through: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 ## Requirements
 
 - Paper 1.20.4+ (or a Paper fork / supported hybrid), Java 17+.
-- Online-mode server (or a proxy with UUID forwarding): players need Mojang UUIDs.
+- Online-mode server or a proxy with UUID forwarding. Offline-mode servers work once the site admin sets the
+  server's auth mode ([details](docs/TROUBLESHOOTING.md#offline-mode-servers)).
 - A Flute CMS site with Game Link v1 and a server record.
 
 ## Building

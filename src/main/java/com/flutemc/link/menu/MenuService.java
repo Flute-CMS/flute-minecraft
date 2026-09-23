@@ -3,7 +3,6 @@ package com.flutemc.link.menu;
 import com.flutemc.link.FluteMCLink;
 import com.flutemc.link.api.ApiClient;
 import com.flutemc.link.api.ApiException;
-import com.flutemc.link.api.Identity;
 import com.flutemc.link.i18n.Messages;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -65,10 +64,6 @@ public final class MenuService {
         Messages msg = plugin.messages();
         if (!enabled()) {
             player.sendMessage(msg.get("menu.disabled"));
-            return;
-        }
-        if (!Identity.isSupported(player.getUniqueId())) {
-            player.sendMessage(msg.get("common.offline-mode"));
             return;
         }
         withRoot(player, false, root -> {
@@ -175,6 +170,7 @@ public final class MenuService {
                 player.sendMessage(msg.get("menu.disabled"));
             }
             case "not_linked" -> player.sendMessage(msg.get("common.not-linked"));
+            case "identity_unverified" -> player.sendMessage(msg.get("common.offline-mode"));
             default -> player.sendMessage(msg.get("menu.error", Map.of("reason", e.getMessage())));
         }
     }

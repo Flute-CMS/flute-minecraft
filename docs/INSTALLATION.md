@@ -3,8 +3,9 @@
 ## You need
 
 - Paper 1.20.4+ (or a fork / supported hybrid — see [COMPATIBILITY](COMPATIBILITY.md)), Java 17+.
-- An online-mode server, or a proxy that forwards real UUIDs (Velocity modern forwarding, BungeeCord IP forwarding).
-  Offline-mode players cannot be linked — see [TROUBLESHOOTING](TROUBLESHOOTING.md#offline-mode-uuids).
+- An online-mode server or a proxy that forwards real UUIDs (Velocity modern forwarding, BungeeCord IP
+  forwarding). Offline-mode servers work too once the site admin sets the server's auth mode — see
+  [TROUBLESHOOTING](TROUBLESHOOTING.md#offline-mode-servers).
 - A Flute CMS site with Game Link v1, reachable from the game server over HTTP(S).
 
 ## 1. Get the jar

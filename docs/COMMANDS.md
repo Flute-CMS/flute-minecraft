@@ -26,7 +26,7 @@ Replies:
 | wrong / expired / used code | `link.invalid-code` |
 | account linked to another site user | `link.already-linked` |
 | more than 5 link attempts a minute | `common.rate-limited` |
-| offline-mode UUID | `common.offline-mode` |
+| offline-mode server without an auth plugin (`identity_unverified`) | `common.offline-mode` |
 | plugin not configured | `common.unavailable` |
 | menu off (locally or by the site) | `menu.disabled` |
 

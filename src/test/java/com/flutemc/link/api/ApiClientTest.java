@@ -151,9 +151,12 @@ class ApiClientTest {
     }
 
     @Test
-    void offlineModeUuidsAreNotSupported() {
-        assertTrue(Identity.isSupported(NOTCH));
+    void identityTypeFollowsUuidVersion() {
         UUID offline = UUID.nameUUIDFromBytes("OfflinePlayer:Notch".getBytes());
-        assertFalse(Identity.isSupported(offline));
+        assertEquals(UUID.fromString("b50ad385-829d-3141-a216-7e7d7539ba7f"), offline);
+        assertEquals("minecraft_offline", Identity.of(offline).get("type"));
+        assertEquals("minecraft_offline:" + offline, Identity.compact(offline));
+        assertEquals("minecraft", Identity.of(NOTCH).get("type"));
+        assertEquals("minecraft:" + NOTCH, Identity.compact(NOTCH));
     }
 }

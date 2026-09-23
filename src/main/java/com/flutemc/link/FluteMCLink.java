@@ -4,7 +4,6 @@ import com.flutemc.link.action.ActionExecutor;
 import com.flutemc.link.api.ApiClient;
 import com.flutemc.link.api.FluteLinkAPI;
 import com.flutemc.link.api.FluteLinkAPIImpl;
-import com.flutemc.link.api.Identity;
 import com.flutemc.link.command.FluteLinkCommand;
 import com.flutemc.link.command.PlayerCommands;
 import com.flutemc.link.config.PluginConfig;
@@ -112,7 +111,6 @@ public final class FluteMCLink extends JavaPlugin {
 
     private synchronized void startServices() {
         this.config = PluginConfig.load(this);
-        Identity.allowOffline = config.allowOfflineUuids();
         if (!config.isConfigured()) {
             getLogger().warning("not configured yet. Run /flutelink setup <site-url> <token> "
                     + "(token: Admin → Servers → server → Flute Link).");

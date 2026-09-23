@@ -1,5 +1,6 @@
 package com.flutemc.link.queue;
 
+import com.flutemc.link.api.Identity;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
@@ -65,7 +66,7 @@ public final class LinkCommand {
                 : new LinkedHashMap<>();
         if (o.get("player") instanceof JsonObject p) {
             c.playerName = str(p, "name");
-            if (p.get("identity") instanceof JsonObject id && "minecraft".equals(str(id, "type"))) {
+            if (p.get("identity") instanceof JsonObject id && Identity.isMinecraft(str(id, "type"))) {
                 c.playerUuid = str(id, "value");
             }
         }

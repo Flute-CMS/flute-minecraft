@@ -3,7 +3,6 @@ package com.flutemc.link.command;
 import com.flutemc.link.FluteMCLink;
 import com.flutemc.link.api.ApiClient;
 import com.flutemc.link.api.ApiException;
-import com.flutemc.link.api.Identity;
 import com.flutemc.link.event.PlayerLinkedEvent;
 import com.flutemc.link.i18n.Messages;
 import com.google.gson.JsonObject;
@@ -63,10 +62,6 @@ public final class PlayerCommands implements TabExecutor {
             player.sendMessage(msg.get("common.unavailable"));
             return;
         }
-        if (!Identity.isSupported(player.getUniqueId())) {
-            player.sendMessage(msg.get("common.offline-mode"));
-            return;
-        }
         UUID uuid = player.getUniqueId();
         switch (sub) {
             case "link" -> {
@@ -118,6 +113,7 @@ public final class PlayerCommands implements TabExecutor {
             } catch (ApiException e) {
                 Component reply = switch (e.code()) {
                     case "not_linked" -> msg.get("common.not-linked");
+                    case "identity_unverified" -> msg.get("common.offline-mode");
                     case "link_code_invalid" -> msg.get("link.invalid-code");
                     case "already_linked" -> msg.get("link.already-linked");
                     case "too_many_requests" -> msg.get("common.rate-limited");

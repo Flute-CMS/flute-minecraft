@@ -24,19 +24,28 @@ code in brackets. For details set `debug: true`, `/flutelink reload`, `/flutelin
 A cloud proxy (Cloudflare etc.) in front of the site must let `/api/v1/link/*` through without a browser
 challenge — a challenge page shows up as `http_403`/`http_503`.
 
-## Offline-mode UUIDs
+## Offline-mode servers
 
-Players on an offline-mode server have name-derived (v3) UUIDs. The protocol does not accept them: such
-players get `common.offline-mode` from `/link`, `/login`, `/balance` and `/menu`, are left out of the
-player list, and their events carry no identity. Fixes:
+Players on an offline-mode ("cracked") server have name-derived version-3 UUIDs. The plugin sends them as
+`minecraft_offline` identities (Mojang ids stay `minecraft`) and reports `platform.auth_mode: offline`.
+The site accepts them only if the admin sets the server's auth mode to match — Admin → Servers → server →
+Flute Link:
 
-- Turn on `online-mode`, or
-- run behind Velocity (modern forwarding) or BungeeCord (IP forwarding) with an online-mode proxy, so backends
-  see real UUIDs.
+- **Offline** — no login plugin. Players can `/link` and are reported, commands reach them, but `/login`,
+  `/balance` charges and acting as their account in `/menu` are refused (`403 identity_unverified` →
+  `common.offline-mode`; the menu renders as for a guest). Anyone joining under a name gets what was bought
+  for that name — nothing more.
+- **Offline with auth plugin** (`offline_protected`) — AuthMe, LimboAuth, nLogin, … make every player log in to
+  their name, so account actions are allowed.
 
-There is no way to link offline-mode accounts. (A hidden `debug-allow-offline-uuids: true` key exists for
-automated tests with bots — never use it in production: anyone could take over another player's link by
-joining under their name.)
+With the server left on **Online** (the default) the site drops every `minecraft_offline` player and refuses
+their `/link` with `bad_request`. An offline server can never speak for a Mojang account.
+
+Known limitation: the plugin reports a player as soon as they join, not after the auth plugin's login event
+(the protocol recommends the latter). Until they log in, deferred commands for that name can already run and
+`/link` / `/menu` are usable — auth plugins that block commands before login cover the latter.
+
+The old hidden `debug-allow-offline-uuids` key is ignored.
 
 ## Commands from the site do not run
 

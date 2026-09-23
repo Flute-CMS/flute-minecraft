@@ -31,13 +31,13 @@ public final class EventBuffer {
     }
 
     /**
-     * @param uuid null or an unsupported (offline-mode) id → sent without identity
+     * @param uuid null → sent without identity
      */
     public void add(String type, UUID uuid, String name, Map<String, Object> data) {
         Map<String, Object> e = new LinkedHashMap<>();
         e.put("type", type);
         e.put("at", System.currentTimeMillis() / 1000L);
-        if (Identity.isSupported(uuid)) e.put("identity", Identity.of(uuid));
+        if (uuid != null) e.put("identity", Identity.of(uuid));
         if (name != null) e.put("name", name);
         e.put("data", data == null ? Map.of() : data);
         synchronized (buffer) {
