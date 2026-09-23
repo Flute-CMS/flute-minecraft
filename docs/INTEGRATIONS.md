@@ -12,6 +12,7 @@ All optional, detected when FluteMCLink starts (or on `/flutelink reload`). Each
 | EssentialsX | `integrations.essentials` | `muted` / `jailed` in `extra.flutemclink.essentials` |
 | SkinsRestorer | `integrations.skinsrestorer` | skin texture (`value`, `signature`) in `extra.flutemclink.skin` |
 | NuVotifier | `events.votes` | `vote` events |
+| AuthMe / nLogin | — (offline-mode servers only) | players are reported only after they log in ([TROUBLESHOOTING](TROUBLESHOOTING.md#offline-mode-servers)) |
 | PlaceholderAPI | — | `%flutelink_*%` ([PLACEHOLDERS](PLACEHOLDERS.md)); `track_placeholders` from the site |
 
 ## Vault

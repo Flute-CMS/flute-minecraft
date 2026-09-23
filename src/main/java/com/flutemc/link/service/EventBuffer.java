@@ -25,15 +25,18 @@ public final class EventBuffer {
 
     private final List<Map<String, Object>> buffer = new ArrayList<>();
     private final Logger log;
+    private final AuthGate gate;
 
-    public EventBuffer(Logger log) {
+    public EventBuffer(Logger log, AuthGate gate) {
         this.log = log;
+        this.gate = gate;
     }
 
     /**
-     * @param uuid null → sent without identity
+     * @param uuid null → sent without identity; a player still waiting for the auth plugin → dropped
      */
     public void add(String type, UUID uuid, String name, Map<String, Object> data) {
+        if (gate.isPending(uuid)) return;
         Map<String, Object> e = new LinkedHashMap<>();
         e.put("type", type);
         e.put("at", System.currentTimeMillis() / 1000L);

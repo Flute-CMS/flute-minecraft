@@ -40,11 +40,13 @@ public final class ServerInfoService {
     private final SiteDataCache siteData;
     private final Logger log;
     private final String authMode;
+    private final AuthGate gate;
 
     public ServerInfoService(String pluginVersion, List<String> actions, boolean menu,
                              EconomyBridge economy, LuckPermsBridge luckPerms, SkinsRestorerBridge skins,
                              EssentialsBridge essentials, PlaytimeTracker playtime,
-                             FluteLinkAPIImpl api, SiteDataCache siteData, Logger log) {
+                             FluteLinkAPIImpl api, SiteDataCache siteData, AuthGate gate, Logger log) {
+        this.gate = gate;
         this.pluginVersion = pluginVersion;
         this.actions = actions;
         this.menu = menu;
@@ -59,6 +61,9 @@ public final class ServerInfoService {
         this.authMode = authMode(Bukkit.getOnlineMode(), new File("."));
     }
 
+    /** {@code platform.auth_mode}: {@code online} | {@code offline}. */
+    public String authMode() { return authMode; }
+
     public Map<String, Object> snapshot() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("platform", platform());
@@ -69,7 +74,7 @@ public final class ServerInfoService {
 
         List<Map<String, Object>> players = new ArrayList<>();
         for (Player p : Bukkit.getOnlinePlayers()) {
-            players.add(player(p));
+            if (!gate.isPending(p.getUniqueId())) players.add(player(p));
         }
         body.put("players", players);
         return body;

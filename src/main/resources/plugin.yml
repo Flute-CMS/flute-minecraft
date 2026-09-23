@@ -6,7 +6,7 @@ load: POSTWORLD
 author: FluteCMS
 website: https://flute-cms.com
 description: Flute Game Link for Minecraft — command delivery, account linking, web-driven menu, events.
-softdepend: [PlaceholderAPI, Vault, LuckPerms, LiteBans, Votifier, Essentials, SkinsRestorer]
+softdepend: [PlaceholderAPI, Vault, LuckPerms, LiteBans, Votifier, Essentials, SkinsRestorer, AuthMe, nLogin, LimboAuth]
 # No command-level permissions on purpose: a gated command is hidden by the client, so
 # players would get "unknown command" instead of the linking flow. Handlers check
 # flutelink.link / flutelink.admin themselves.

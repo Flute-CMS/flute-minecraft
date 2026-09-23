@@ -66,6 +66,10 @@ public final class MenuService {
             player.sendMessage(msg.get("menu.disabled"));
             return;
         }
+        if (plugin.authGate().isPending(player.getUniqueId())) {
+            player.sendMessage(msg.get("common.login-first"));
+            return;
+        }
         withRoot(player, false, root -> {
             JsonObject page = pageId == null ? root : MenuLayout.find(root, pageId);
             MenuGui.open(this, player, root, page == null ? root : page);

@@ -63,6 +63,10 @@ public final class PlayerCommands implements TabExecutor {
             return;
         }
         UUID uuid = player.getUniqueId();
+        if (plugin.authGate().isPending(uuid)) {
+            player.sendMessage(msg.get("common.login-first"));
+            return;
+        }
         switch (sub) {
             case "link" -> {
                 String code = args.length > 0 ? args[0].trim() : "";

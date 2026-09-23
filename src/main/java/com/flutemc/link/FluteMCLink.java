@@ -12,6 +12,7 @@ import com.flutemc.link.integration.EconomyBridge;
 import com.flutemc.link.integration.EssentialsBridge;
 import com.flutemc.link.integration.LuckPermsBridge;
 import com.flutemc.link.integration.SkinsRestorerBridge;
+import com.flutemc.link.listener.AuthPluginListener;
 import com.flutemc.link.listener.BanListener;
 import com.flutemc.link.listener.LiteBansListener;
 import com.flutemc.link.listener.PlayerListener;
@@ -20,6 +21,7 @@ import com.flutemc.link.menu.MenuGui;
 import com.flutemc.link.menu.MenuService;
 import com.flutemc.link.placeholder.FluteLinkExpansion;
 import com.flutemc.link.queue.CommandQueue;
+import com.flutemc.link.service.AuthGate;
 import com.flutemc.link.service.EventBuffer;
 import com.flutemc.link.service.PlaytimeTracker;
 import com.flutemc.link.service.ServerInfoService;
@@ -60,6 +62,7 @@ public final class FluteMCLink extends JavaPlugin {
     private PlaytimeTracker playtimeTracker;
     private final VoteGoalCache voteGoalCache = new VoteGoalCache();
     private final SiteDataCache siteDataCache = new SiteDataCache();
+    private final AuthGate authGate = new AuthGate();   // survives /flutelink reload: pending players stay pending
 
     private final List<Listener> registeredListeners = new ArrayList<>();
     private boolean papiRegistered = false;
@@ -132,7 +135,7 @@ public final class FluteMCLink extends JavaPlugin {
         String userAgent = "FluteMCLink/" + getDescription().getVersion()
                 + " (" + Bukkit.getName() + "/" + Bukkit.getBukkitVersion() + ")";
         this.apiClient = new ApiClient(config, getLogger(), userAgent);
-        this.eventBuffer = new EventBuffer(getLogger());
+        this.eventBuffer = new EventBuffer(getLogger(), authGate);
         this.menuService = config.menuEnabled() ? new MenuService(this, apiClient, true) : null;
         this.actionExecutor = new ActionExecutor(economyBridge, luckPermsBridge, liteBans,
                 uuid -> { if (menuService != null) menuService.invalidate(uuid); },
@@ -141,18 +144,23 @@ public final class FluteMCLink extends JavaPlugin {
         ServerInfoService info = new ServerInfoService(getDescription().getVersion(),
                 actionExecutor.supportedActions(), menuService != null,
                 economyBridge, luckPermsBridge, skins, essentials,
-                config.trackPlaytime() ? playtimeTracker : null, apiService, siteDataCache, getLogger());
+                config.trackPlaytime() ? playtimeTracker : null, apiService, siteDataCache, authGate, getLogger());
 
         this.syncTask = new SyncTask(this, apiClient, commandQueue, info, menuService, voteGoalCache, siteDataCache);
         syncTask.start();
         this.executorTask = new CommandExecutorTask(this, commandQueue, actionExecutor,
-                config.commandsPerTick(), config.debug());
+                config.commandsPerTick(), config.debug(), authGate);
         executorTask.runTaskTimer(this, 1L, 1L);
         EventBuffer events = eventBuffer;
         ApiClient api = apiClient;
         this.eventFlushTask = Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> events.flush(api), 100L, 100L);
 
-        listen(new PlayerListener(syncTask, eventBuffer, playtimeTracker, menuService, config.pushChatEvents()));
+        listen(new PlayerListener(syncTask, eventBuffer, playtimeTracker, menuService, authGate, config.pushChatEvents()));
+        // Offline server + AuthMe/nLogin: players stay pending (unreported) until they log in.
+        AuthPluginListener auth = "offline".equals(info.authMode())
+                ? AuthPluginListener.register(this, authGate, eventBuffer, syncTask) : null;
+        authGate.setActive(auth != null);
+        if (auth != null) registeredListeners.add(auth);
         if (config.pushVotes()) {
             VoteListener votes = VoteListener.register(this, eventBuffer);
             if (votes != null) {
@@ -241,4 +249,5 @@ public final class FluteMCLink extends JavaPlugin {
     public LuckPermsBridge luckPermsBridge() { return luckPermsBridge; }
     public VoteGoalCache voteGoalCache()     { return voteGoalCache; }
     public SiteDataCache siteDataCache()     { return siteDataCache; }
+    public AuthGate authGate()               { return authGate; }
 }

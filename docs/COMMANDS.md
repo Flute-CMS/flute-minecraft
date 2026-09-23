@@ -27,6 +27,7 @@ Replies:
 | account linked to another site user | `link.already-linked` |
 | more than 5 link attempts a minute | `common.rate-limited` |
 | offline-mode server without an auth plugin (`identity_unverified`) | `common.offline-mode` |
+| not logged in to AuthMe / nLogin yet | `common.login-first` |
 | plugin not configured | `common.unavailable` |
 | menu off (locally or by the site) | `menu.disabled` |
 

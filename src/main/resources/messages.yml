@@ -15,7 +15,8 @@ common:
   player-only:   "{prefix}&cOnly players can use this."
   unavailable:   "{prefix}&cThe plugin is not configured yet — ask an operator."
   offline-mode:  "{prefix}&cThis server runs in offline mode without a login plugin, so the website doesn't allow this from here."
-  not-linked:    "{prefix}&eYour game account isn't linked yet. Get a code on the website (profile → Settings → Integrations) and type &f/link <code>&e."
+  login-first:   "{prefix}&cLog in to the server first."
+  not-linked:   "{prefix}&eYour game account isn't linked yet. Get a code on the website (profile → Settings → Integrations) and type &f/link <code>&e."
   rate-limited:  "{prefix}&cToo many attempts — wait a minute and try again."
   site-error:    "{prefix}&cThe website didn't answer: &7{reason}"
 

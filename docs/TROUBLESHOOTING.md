@@ -41,9 +41,13 @@ Flute Link:
 With the server left on **Online** (the default) the site drops every `minecraft_offline` player and refuses
 their `/link` with `bad_request`. An offline server can never speak for a Mojang account.
 
-Known limitation: the plugin reports a player as soon as they join, not after the auth plugin's login event
-(the protocol recommends the latter). Until they log in, deferred commands for that name can already run and
-`/link` / `/menu` are usable — auth plugins that block commands before login cover the latter.
+With **AuthMe** or **nLogin** on an offline server (own `auth_mode: offline`), a joining player is *pending*
+until the auth plugin's login event (AuthMe `LoginEvent`, nLogin `AuthenticateEvent`, session logins
+included): they are left out of `players`, none of their events are sent (`player.join` goes out at login),
+every site command addressed to them is acked `deferred`, and `/link`, `/login`, `/balance`, `/menu` answer
+`common.login-first`. Quitting before login drops them silently. **LimboAuth** runs on the Velocity proxy, so
+the backend only ever sees players who already logged in — nothing to wait for there. Without an auth plugin,
+and on online-mode servers, players are reported on join as before.
 
 The old hidden `debug-allow-offline-uuids` key is ignored.
 

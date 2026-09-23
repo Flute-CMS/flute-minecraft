@@ -1,6 +1,7 @@
 package com.flutemc.link.listener;
 
 import com.flutemc.link.menu.MenuService;
+import com.flutemc.link.service.AuthGate;
 import com.flutemc.link.service.EventBuffer;
 import com.flutemc.link.service.PlaytimeTracker;
 import com.flutemc.link.task.SyncTask;
@@ -26,10 +27,12 @@ public final class PlayerListener implements Listener {
     private final EventBuffer events;
     private final PlaytimeTracker playtime;
     private final MenuService menus;
+    private final AuthGate gate;
     private final boolean pushChat;
 
     public PlayerListener(SyncTask syncTask, EventBuffer events, PlaytimeTracker playtime,
-                          MenuService menus, boolean pushChat) {
+                          MenuService menus, AuthGate gate, boolean pushChat) {
+        this.gate = gate;
         this.syncTask = syncTask;
         this.events = events;
         this.playtime = playtime;
@@ -41,6 +44,7 @@ public final class PlayerListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player p = event.getPlayer();
         playtime.markJoin(p);
+        gate.join(p.getUniqueId());   // auth plugin present: join is sent after its login event
         events.add("player.join", p.getUniqueId(), p.getName(), Map.of());
         syncTask.requestEarlySync();
     }
@@ -52,6 +56,7 @@ public final class PlayerListener implements Listener {
         playtime.markQuit(p);
         if (menus != null) menus.invalidate(p.getUniqueId());
         events.add("player.quit", p.getUniqueId(), p.getName(), Map.of("session_seconds", session));
+        gate.quit(p.getUniqueId());
         syncTask.requestEarlySync();
     }
 
