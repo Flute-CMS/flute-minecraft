@@ -1,0 +1,85 @@
+# =========================================================
+# FluteMC Link — configuration (Flute GameLink API v1)
+# =========================================================
+#
+# Quickest setup, from the server console or RCON (not from the game):
+#   flutelink setup https://your-site.example flute_srv_<48 hex>
+# The token is in the Flute admin: Servers → your server → "GameLink".
+
+# Site URL, https:// (no trailing slash; a sub-directory install is fine).
+web-url: ""
+
+# Accept a http:// web-url. Everything then travels in the clear; only for a site on this machine.
+allow-insecure-http: false
+
+# Per-server token (flute_srv_…). It identifies the server — no server id needed.
+token: ""
+
+# The token never leaves this server: every request carries its key id and an HMAC-SHA256
+# signature, and any answer the site did not sign is refused like a network failure.
+
+# =========================================================
+# Delivery
+# =========================================================
+# The sync interval is set by the site (next_sync: 5–10 s while commands wait,
+# 30–60 s otherwise); there is nothing to tune here.
+
+commands-per-tick: 5         # max commands executed per server tick.
+persistent-queue: true       # keep delayed commands, unsent acks and the 24 h dedupe list in queue.json.
+max-queue-size: 10000        # commands kept locally at most; extra ones stay on the site.
+
+# Raw console commands sent by the site (kind: raw). false = structured actions only.
+raw-commands:
+  allowed: false
+  # Commands the site may never run: a rule matches the whole command or its first words,
+  # case-insensitive, quotes, "/" and "namespace:" ignored (minecraft:stop = stop). Checked in
+  # every ";" part and wherever a command runs another (execute … run, return run, sudo <player>);
+  # a command with a line break is always refused. stop, restart, reload, rl, op, deop, plugman,
+  # datapack and flutelink (with its aliases) are refused even when left out of this list.
+  blacklist: [stop, restart, reload, rl, op, deop, plugman, flutelink, fmclink, fmcl]
+
+# group.add from the site (LuckPerms). Groups it refuses: these names, and any group that grants "*",
+# op or LuckPerms editing. true lets the site hand out any group, admin ones included.
+groups:
+  allow-privileged: false
+  forbidden: [owner, admin, administrator, superadmin, root, op, operator]
+
+http:
+  connect-timeout: 10        # seconds.
+  call-timeout: 20           # the whole exchange, answer included (2 MB at most).
+
+# =========================================================
+# In-game menu (/menu, /fmenu) — rendered as a chest GUI
+# =========================================================
+menu:
+  enabled: true              # the site can also switch it off per server.
+
+# =========================================================
+# Player reports (/report, /freport) — chat.report to the site
+# =========================================================
+reports:
+  enabled: true
+  reasons: [cheat, abuse, grief, other]   # codes the site gets; their names are report.reason.<code> in messages*.yml.
+  same-target-seconds: 300   # one report on the same player per this many seconds…
+  max-reports: 3             # …and at most this many reports…
+  window-seconds: 600        # …in this many seconds, from one player.
+  chat-lines: 10             # the reported player's last chat lines sent along (0 = none, at most 20)…
+  chat-seconds: 300          # …only those written in the last this many seconds.
+
+# =========================================================
+# Events sent to the site (/link/events)
+# =========================================================
+events:
+  chat: false                # chat.message — verbose on busy servers.
+  stats: true                # player.stats every minute and on quit (damage, mobs, blocks, crafting), tags of player.death.
+
+# =========================================================
+# Integrations (auto-detected; set false to ignore a plugin)
+# =========================================================
+integrations:
+  economy: true              # Common Economy API (Fabric) — economy.deposit / economy.withdraw
+  luckperms: true            # LuckPerms — group.add / group.remove, groups in sync
+
+track-playtime: true         # playtime ticks in players[].extra
+
+debug: false                 # log every request / response.

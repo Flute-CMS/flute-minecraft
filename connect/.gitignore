@@ -1,0 +1,15 @@
+.gradle/
+build/
+dist/
+out/
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+/local.properties
+/.kotlin/
+/.tmp/
+node_modules/
+__pycache__/

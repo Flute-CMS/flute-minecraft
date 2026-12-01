@@ -1,0 +1,45 @@
+name: FluteMCLink
+version: ${version}
+main: com.flutemc.link.FluteMCLink
+api-version: '1.20'
+load: POSTWORLD
+folia-supported: true
+author: FluteCMS
+website: https://flute-cms.com
+description: Flute GameLink for Minecraft — command delivery, account linking, web-driven menu, events.
+softdepend: [PlaceholderAPI, Vault, LuckPerms, LiteBans, AdvancedBan, Votifier, Essentials, SkinsRestorer, AuthMe, nLogin, LimboAuth, BungeeGuard, floodgate, Geyser-Spigot]
+# No command-level permissions on purpose: a gated command is hidden by the client, so
+# players would get "unknown command" instead of the linking flow. Handlers check
+# flutelink.link / flutelink.admin themselves.
+commands:
+  flutelink:
+    description: GameLink — setup, status and player subcommands.
+    usage: /<command> <setup|status|sync|queue|reload|link|login|balance|menu|report>
+    aliases: [fmclink, fmcl]
+  flink:
+    description: Link your game account to the website with a one-time code.
+    usage: /<command> <code>
+    aliases: [link]
+  flogin:
+    description: Get a one-time sign-in link for the website.
+    usage: /<command>
+    aliases: [login]
+  fbalance:
+    description: Show your website balance.
+    usage: /<command>
+    aliases: [balance]
+  fmenu:
+    description: Open the website menu.
+    usage: /<command> [settings]
+    aliases: [menu, flute]
+  freport:
+    description: Report a player to the moderators.
+    usage: /<command> [player]
+    aliases: [report]
+permissions:
+  flutelink.admin:
+    description: Full access to /flutelink.
+    default: op
+  flutelink.link:
+    description: Link the game account, sign in, see the balance, open the menu and report players.
+    default: true

@@ -1,0 +1,15 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0-or-later"
+
+[[mods]]
+modId = "flutemclink_probe"
+version = "1"
+displayName = "FluteMCLink test probe"
+
+[[dependencies.flutemclink_probe]]
+modId = "flutemclink"
+type = "required"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"

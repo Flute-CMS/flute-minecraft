@@ -1,0 +1,73 @@
+# FluteMC Link: сообщения игрокам (русский)
+# Получают игроки, у которых игра на русском. Если ключа здесь нет, берётся английский текст из messages.yml.
+
+prefix: "&7[&bFlute&7]&r "
+
+common:
+  no-permission: "{prefix}&cУ тебя нет прав на эту команду."
+  player-only:   "{prefix}&cЭта команда только для игроков."
+  unavailable:   "{prefix}&cПлагин ещё не настроен. Напиши администратору."
+  offline-mode:  "{prefix}&cСервер работает без лицензионной проверки и без плагина входа, поэтому сайт не разрешает это отсюда."
+  login-first:   "{prefix}&cСначала войди на сервер (/login)."
+  bedrock-unverified: "{prefix}&cЭтот сервер не может подтвердить Bedrock-аккаунт, поэтому сайт отсюда недоступен."
+  not-linked:    "{prefix}&eИгровой аккаунт ещё не привязан. Возьми код на сайте (профиль → Настройки → Интеграции) и введи &f/link <код>&e."
+  rate-limited:  "{prefix}&cСлишком много попыток. Подожди минуту и попробуй снова."
+  site-error:    "{prefix}&cСайт не ответил: &7{reason}"
+
+help:
+  admin:  "{prefix}&7Админ: &f/flutelink <setup|status|sync|queue|reload>"
+  player: "{prefix}&7Игрок: &f/link <код> &7| &f/login &7| &f/balance &7| &f/menu &7| &f/report"
+
+link:
+  usage:          "{prefix}&eКоманда: /link <код>&7. Код выдаёт сайт: профиль → Настройки → Интеграции."
+  ok:             "{prefix}&a✔ Аккаунт привязан к &f{website-user}&a."
+  pending:        "{prefix}&e{message}"
+  confirm:        "{prefix}&eПочти готово! Подтверди привязку на сайте: профиль → Настройки → Привязанные аккаунты."
+  invalid-code:   "{prefix}&cКод неверный, устарел или уже использован. Возьми новый на сайте."
+  already-linked: "{prefix}&cЭтот игровой аккаунт уже привязан к другому аккаунту на сайте."
+
+login:
+  ok: "{prefix}<gray>Вход на сайт: <aqua><underlined><click:open_url:'{url}'><hover:show_text:'Одноразовая ссылка, действует {minutes} мин.'>нажми, чтобы войти</hover></click></underlined><gray>. Ссылка действует {minutes} мин."
+
+balance:
+  ok: "{prefix}&7Баланс на сайте: &a{balance} {currency}"
+
+item:
+  no-room: "{prefix}&eИнвентарь полон. Освободи место, и предмет придёт в течение минуты."
+
+menu:
+  disabled:      "{prefix}&cМеню на этом сервере выключено."
+  error:         "{prefix}&c{reason}"
+  open-url:      "{prefix}<gray>Открыть: <aqua><underlined><click:open_url:'{url}'>{url}</click></underlined>"
+  back:          "&e← Назад"
+  prev:          "&e← Предыдущая страница"
+  next:          "&eСледующая страница →"
+  close:         "&cЗакрыть"
+  confirm-title: "Точно?"
+  confirm:       "&a✔ Подтвердить"
+  cancel:        "&c✖ Отмена"
+  status:        "Статус"
+  state-on:      "Вкл"
+  state-off:     "Выкл"
+  price:         "Цена"
+  open:          "Нажмите, чтобы открыть"
+  select:        "Нажмите, чтобы выбрать"
+  toggle:        "Нажмите, чтобы переключить"
+  locked:        "Недоступно"
+  page:          "Страница {page} из {pages}"
+
+report:
+  disabled:  "{prefix}&cЖалобы на этом сервере отключены."
+  nobody:    "{prefix}&eКроме тебя, на сервере никого нет."
+  not-found: "{prefix}&cНа сервере нет игрока &f{name}&c."
+  who:       "Пожаловаться на игрока"
+  why:       "Жалоба на {player}"
+  sent:      "{prefix}&aЖалоба на &f{player}&a ушла модераторам."
+  same:      "{prefix}&eТы уже жаловался на этого игрока. Повторить можно через {seconds} с."
+  many:      "{prefix}&eСлишком много жалоб. Повторить можно через {seconds} с."
+  gone:      "{prefix}&eИгрок уже вышел с сервера."
+  reason:
+    cheat: "Читы (флай, X-ray, киллаура)"
+    abuse: "Оскорбления, токсичность"
+    grief: "Гриферство"
+    other: "Другое"

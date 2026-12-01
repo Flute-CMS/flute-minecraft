@@ -1,0 +1,107 @@
+# =========================================================
+# FluteMC Link: player-facing messages (English)
+# =========================================================
+#
+# Legacy color codes (`&a`, `&#ff0000`) and Adventure MiniMessage are BOTH
+# accepted. Placeholders listed below are substituted before sending.
+#
+# Any key missing from this file falls back to the default baked into the
+# plugin jar, so partial overrides are safe. Players whose game runs in Russian
+# or Ukrainian get messages_ru.yml / messages_uk.yml instead; everyone else
+# and the console get this file.
+
+prefix: "&7[&bFlute&7]&r "
+
+common:
+  no-permission: "{prefix}&cYou don't have permission to run this."
+  player-only:   "{prefix}&cOnly players can use this."
+  unavailable:   "{prefix}&cThe plugin isn't set up yet. Ask an operator."
+  offline-mode:  "{prefix}&cThis server runs in offline mode without a login plugin, so the website doesn't allow this from here."
+  login-first:   "{prefix}&cLog in to the server first."
+  bedrock-unverified: "{prefix}&cThis server can't confirm Bedrock accounts, so the website isn't available from here."
+  not-linked:   "{prefix}&eYour game account isn't linked yet. Get a code on the website (profile → Settings → Integrations) and type &f/link <code>&e."
+  rate-limited:  "{prefix}&cToo many attempts. Wait a minute and try again."
+  site-error:    "{prefix}&cThe website didn't answer: &7{reason}"
+
+help:
+  admin:  "{prefix}&7Admin: &f/flutelink <setup|status|sync|queue|reload>"
+  player: "{prefix}&7Player: &f/link <code> &7| &f/login &7| &f/balance &7| &f/menu &7| &f/report"
+
+link:
+  usage:          "{prefix}&eUsage: /link <code>&7. Get the code on the website: profile → Settings → Integrations."
+  ok:             "{prefix}&a✔ Linked to &f{website-user}&a."
+  pending:        "{prefix}&e{message}"
+  confirm:        "{prefix}&eAlmost done! Confirm the link on the website: profile → Settings → Linked accounts."
+  invalid-code:   "{prefix}&cThat code is wrong, expired or already used. Get a new one on the website."
+  already-linked: "{prefix}&cThis game account is already linked to another website account."
+
+login:
+  ok: "{prefix}<gray>Your website account: <aqua><underlined><click:open_url:'{url}'><hover:show_text:'One-time link, valid {minutes} min'>click here to sign in</hover></click></underlined><gray>, valid {minutes} min."
+
+balance:
+  ok: "{prefix}&7Website balance: &a{balance} {currency}"
+
+item:
+  no-room: "{prefix}&eYour inventory is full. Free up some space and the item will arrive within a minute."
+
+menu:
+  disabled:      "{prefix}&cThe menu is switched off on this server."
+  error:         "{prefix}&c{reason}"
+  open-url:      "{prefix}<gray>Open: <aqua><underlined><click:open_url:'{url}'>{url}</click></underlined>"
+  back:          "&e← Back"
+  prev:          "&e← Previous page"
+  next:          "&eNext page →"
+  close:         "&cClose"
+  confirm-title: "Are you sure?"
+  confirm:       "&a✔ Confirm"
+  cancel:        "&c✖ Cancel"
+  status:        "Status"
+  state-on:      "On"
+  state-off:     "Off"
+  price:         "Price"
+  open:          "Click to open"
+  select:        "Click to select"
+  toggle:        "Click to toggle"
+  locked:        "Unavailable"
+  page:          "Page {page} of {pages}"
+
+report:
+  disabled:  "{prefix}&cReports are switched off on this server."
+  nobody:    "{prefix}&eThere's no one else online to report."
+  not-found: "{prefix}&cNo one online matches &f{name}&c."
+  who:       "Report a player"
+  why:       "Report {player}"
+  sent:      "{prefix}&aYour report on &f{player}&a went to the moderators."
+  same:      "{prefix}&eYou've already reported this player. Try again in {seconds} s."
+  many:      "{prefix}&eToo many reports. Try again in {seconds} s."
+  gone:      "{prefix}&eThat player has already left."
+  # names of the codes in reports.reasons (config.yml); a code without a name here is shown as is
+  reason:
+    cheat: "Cheats (fly, X-ray, kill aura)"
+    abuse: "Insults or toxic chat"
+    grief: "Griefing"
+    other: "Something else"
+
+status:
+  header: "{prefix}&b— FluteMCLink status —"
+  row:    "&7{key}: &f{value}"
+
+setup:
+  usage:     "{prefix}&eUsage: /flutelink setup <site-url> <token>"
+  bad-url:   "{prefix}&cThe URL must start with https://"
+  http-refused: "{prefix}&cA http:// site URL sends everything in the clear. Use https://, or set allow-insecure-http: true in config.yml if the site runs on this machine."
+  console-only: "{prefix}&cRun setup in the server console or over RCON. It can't be run from the game."
+  bad-token: "{prefix}&cThe token must look like flute_srv_ followed by 48 hex characters (Admin → Servers → GameLink)."
+  writing:   "{prefix}&7Saved, checking the connection…"
+  failed:    "{prefix}&c✘ Connection failed: &f{reason}&c. Check the URL, the token and the server clock."
+
+sync:
+  forcing:   "{prefix}&7Syncing…"
+  in-flight: "{prefix}&e⋯ a sync is already running."
+  ok:        "{prefix}&a✔ Connected (site server #{server})."
+
+queue:
+  size: "{prefix}&bQueued: &f{count} &7({waiting} waiting for their player), &f{acks} &7unsent ack(s)"
+
+reload:
+  ok: "{prefix}&a✔ Reloaded."

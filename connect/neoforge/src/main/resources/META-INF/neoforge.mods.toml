@@ -1,0 +1,24 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0-or-later"
+
+[[mods]]
+modId = "flutemclink"
+version = "${version}"
+displayName = "FluteMC Link"
+authors = "Flute"
+description = "Links a Minecraft server to a Flute CMS site: purchases, commands, account linking and the in-game menu."
+
+[[dependencies.flutemclink]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.3,)"
+ordering = "NONE"
+side = "SERVER"
+
+[[dependencies.flutemclink]]
+modId = "minecraft"
+type = "required"
+versionRange = "[26.3,26.4)"
+ordering = "NONE"
+side = "SERVER"

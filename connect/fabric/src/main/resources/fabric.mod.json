@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "flutemclink",
+  "version": "${version}",
+  "name": "FluteMC Link",
+  "description": "Links a Minecraft server to a Flute CMS site: purchases, commands, account linking and the in-game menu.",
+  "authors": [
+    "Flute"
+  ],
+  "license": "GPL-3.0-or-later",
+  "environment": "server",
+  "entrypoints": {
+    "server": [
+      "com.flutemc.link.fabric.FluteMCLinkFabric"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "luckperms": "*",
+    "floodgate": "*",
+    "common-economy-api": "*"
+  }
+}

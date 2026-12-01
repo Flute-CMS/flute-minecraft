@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "flutemclink_probe",
+  "version": "1",
+  "name": "FluteMCLink test probe",
+  "environment": "server",
+  "entrypoints": {
+    "server": [
+      "com.flutemc.link.probe.FabricProbe"
+    ]
+  },
+  "depends": {
+    "flutemclink": "*"
+  }
+}
